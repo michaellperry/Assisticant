@@ -10,13 +10,18 @@ namespace Assisticant.UnitTest
         private static readonly Queue<Action> _queue = new Queue<Action>();
         private static bool _initialized;
 
+        // When true, updates run the moment they're scheduled, which is what the
+        // contract of UpdateScheduler.Initialize forbids a real dispatcher to do.
+        public static bool RunInline { get; set; }
+
         public static void Reset()
         {
             if (!_initialized)
             {
-                UpdateScheduler.Initialize(a => _queue.Enqueue(a));
+                UpdateScheduler.Initialize(a => { if (RunInline) a(); else _queue.Enqueue(a); });
                 _initialized = true;
             }
+            RunInline = false;
             _queue.Clear();
         }
 
