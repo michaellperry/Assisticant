@@ -5,13 +5,12 @@ description: Captures the opinions, feature set, and platform support of Assisti
 
 # Assisticant source generators
 
-**Status:** prototype, not yet merged or packaged. Lives in `SourceGenerators/`
-alongside the main solution (a separate `netstandard2.0` analyzer project plus
-a runnable demo), on branch `feature/source-generators-prototype`
-([PR #49](https://github.com/michaellperry/Assisticant/pull/49)). Trying it
-needs no changes to `Assisticant`/`Assisticant.Netstandard` - every attribute,
-and the two runtime helper types (`GeneratedCommand`, `CollectionSynchronizer<T>`),
-are emitted by the generators themselves. `SourceGenerators/README.md` is the
+**Status:** prototype. Lives in `SourceGenerators/` alongside the main solution (a
+separate `netstandard2.0` analyzer project plus a runnable demo). The generators emit
+the attributes. The command types (`GeneratedCommand`, `GeneratedAsyncCommand`,
+`IAsyncCommand`) are in the Assisticant library, in `Assisticant/Commands`, so
+generated commands need a library version that has them.
+`SourceGenerators/README.md` is the
 exhaustive, always-current reference with full generated-code listings for
 every mode; this skill is the distilled decision layer on top of it - read the
 README when you need the generated code itself, not just the choice of attribute.
@@ -24,7 +23,7 @@ README when you need the generated code itself, not just the choice of attribute
 | `[Computed]` (scalar) | a parameterless method returning a scalar | ViewModel | `Computed<T>` | a read-only tracked property |
 | `[Computed]` (collection mode) | a parameterless method returning `IEnumerable<T>` (not `string`) | ViewModel | `Computed` + `RecycleBin<T>` + `CollectionSynchronizer<T>` | a live `ObservableCollection<T>`, synchronized (not replaced) each recompute |
 | `[NotifyPropertyChanged]` | a class | either | (cross-cutting; owns nothing else does) | an `INotifyPropertyChanged` implementation that `[Observable]`/scalar `[Computed]` call into |
-| `[Command]` | a parameterless, void-returning method | ViewModel | `Computed<bool>` for `CanExecute` | an `ICommand`-typed property (`GeneratedCommand`) |
+| `[Command]` | a method returning `void` or `Task`, with at most one parameter | ViewModel | `Computed<bool>` for `CanExecute` | an `ICommand` property, or `IAsyncCommand`/`IAsyncCommand<T>` for a `Task` |
 
 All four are independent generators that only agree on shared attribute-name
 strings (see `GeneratorSupport.cs`); a class can combine any subset of them.
@@ -102,7 +101,9 @@ strings (see `GeneratorSupport.cs`); a class can combine any subset of them.
 | A ViewModel property that's a filtered/projected list of per-Model ViewModels, with per-item ViewModel state (e.g. `IsSelected`) preserved across recomputes | `[Computed] private IEnumerable<TViewModel> ComputeName() => models.Select(m => new TViewModel(m));` (collection mode) - and don't forget `Equals`/`GetHashCode` on `TViewModel` (see the footgun below) |
 | A class bindable via MAUI (or any) XAML `{Binding}` with live updates | Add `[NotifyPropertyChanged]` to the class |
 | A `Button.Command`/similar binding target, with automatic enable/disable | `[Command] private void DoThing() => ...;` plus an optional `private bool CanDoThing() => ...;` |
-| A command whose enabled state depends on a `CommandParameter` value supplied per-call | **Not supported** by this prototype (`ASSISTICANT302` is intentional) - a per-call parameter isn't a value `Computed<T>` can cache and invalidate the way a captured no-argument delegate's reads are. Use a hand-written `ICommand`/MAUI's own `Command<T>` for this case. |
+| A command that waits for something | `[Command] private async Task DoThing() { ... }` - never `async void`. It is disabled while it runs, and `DoThingCommand.IsRunning` is observable |
+| A command that uses the view's `CommandParameter` | `[Command] private void DoThing(T parameter)`, or the same returning `Task` |
+| A command whose *enabled state* depends on the `CommandParameter` | **Not supported** (`ASSISTICANT305`) - a per-call parameter isn't a value `Computed<T>` can cache and invalidate. Put the command on the item's own ViewModel, or hand-write an `ICommand` |
 | A Model's own collection of children | Still hand-written `ObservableList<T>`/`ObservableDictionary<K,V>` (see `Roster.cs` in the demo) - no generator support for this side yet |
 
 ### Per-platform: do you actually need `[NotifyPropertyChanged]`/`[Command]`/collection mode?
@@ -185,8 +186,10 @@ comment warns about ("It is imperative that you properly implement
 | `ASSISTICANT104` | `[Computed]` | Can't derive a property name (no `Compute`/`Get` prefix, no explicit name given) |
 | `ASSISTICANT201` | `[NotifyPropertyChanged]` | Containing type isn't `partial` |
 | `ASSISTICANT301` | `[Command]` | Containing type isn't `partial` |
-| `ASSISTICANT302` | `[Command]` | Method declares parameters (scope boundary - `Command<T>`/`CommandParameter` isn't supported, not a bug) |
-| `ASSISTICANT303` | `[Command]` | Method doesn't return `void` |
+| `ASSISTICANT302` | `[Command]` | Method declares more than one parameter, or one passed by reference |
+| `ASSISTICANT303` | `[Command]` | Method returns something other than `void` or `Task` |
+| `ASSISTICANT304` | `[Command]` | Warning: method is `async void`; return `Task` |
+| `ASSISTICANT305` | `[Command]` | Warning: the `Can` method declares parameters, so it isn't used |
 
 ## What's explicitly not implemented (don't claim otherwise)
 
@@ -195,9 +198,8 @@ comment warns about ("It is imperative that you properly implement
 - No auto-generated `Equals`/`GetHashCode` for recycled ViewModel types (see
   the footgun above) - a natural follow-up, since a ViewModel's one
   constructor already names its injected Model, but not built.
-- `[Command]` doesn't support MAUI's `Command<T>`/`CommandParameter` pattern,
-  and doesn't batch multiple property changes from one `Execute` into a
-  single UI update pass the way the WPF proxy does via
+- `[Command]` has no cancellation, and doesn't batch multiple property changes from
+  one `Execute` into a single UI update pass the way the WPF proxy does via
   `UpdateScheduler.Begin()`/`End()`.
 - No `ComputedDictionary<TKey,TValue>` equivalent for collection mode.
 - Not yet packaged as a NuGet analyzer - it's a prototype project referenced

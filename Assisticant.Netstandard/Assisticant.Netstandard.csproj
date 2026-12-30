@@ -29,6 +29,12 @@
     <Compile Include="..\Assisticant\Fields\ComputedSubscription.cs" Link="Fields\ComputedSubscription.cs" />
     <Compile Include="..\Assisticant\Fields\Observable.cs" Link="Fields\Observable.cs" />
     <Compile Include="..\Assisticant\InertialProperty.cs" Link="InertialProperty.cs" />
+    <Compile Include="..\Assisticant\Commands\AsyncExecution.cs" Link="Commands\AsyncExecution.cs" />
+    <Compile Include="..\Assisticant\Commands\CommandCondition.cs" Link="Commands\CommandCondition.cs" />
+    <Compile Include="..\Assisticant\Commands\CommandParameter.cs" Link="Commands\CommandParameter.cs" />
+    <Compile Include="..\Assisticant\Commands\GeneratedAsyncCommand.cs" Link="Commands\GeneratedAsyncCommand.cs" />
+    <Compile Include="..\Assisticant\Commands\GeneratedCommand.cs" Link="Commands\GeneratedCommand.cs" />
+    <Compile Include="..\Assisticant\Commands\IAsyncCommand.cs" Link="Commands\IAsyncCommand.cs" />
     <Compile Include="..\Assisticant\MakeCommand.cs" Link="MakeCommand.cs" />
     <Compile Include="..\Assisticant\MemoizedTypeName.cs" Link="MemoizedTypeName.cs" />
     <Compile Include="..\Assisticant\Metas\AtomSlot.cs" Link="Metas\AtomSlot.cs" />

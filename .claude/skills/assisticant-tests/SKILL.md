@@ -19,7 +19,7 @@ The checked-in test projects are old-style `.csproj` files that only build on Wi
 
 The runner generates a throwaway SDK-style project outside the repo. It globs every `.cs` file in `Assisticant.UnitTest/` except `NotifyDataErrorInfoTests.cs` (that one needs the WPF-only proxy), references `Assisticant.Netstandard`, and runs `dotnet test` in Release with tiered compilation off. Release matters: the memory-leak tests null out a local and expect it to be collected, and unoptimized JIT code keeps locals alive until the method returns.
 
-Baseline: 75 passed, 4 skipped (the `[Ignore]`d object-size tests). Every test file is compiled together, so one compile error breaks the whole run. Run the full suite once at the end, not only your filter. Failing tests are printed with their message and stack; passing tests aren't listed.
+Baseline: 89 passed, 4 skipped (the `[Ignore]`d object-size tests). Every test file is compiled together, so one compile error breaks the whole run. Run the full suite once at the end, not only your filter. Failing tests are printed with their message and stack; passing tests aren't listed.
 
 ## Where files go
 

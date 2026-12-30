@@ -145,7 +145,7 @@ namespace Assisticant.Fields
     /// ObservableCollection&lt;object&gt; to a strongly-typed one. Not intended to be
     /// called directly.
     /// </summary>
-    public static class CollectionSynchronizer<T>
+    internal static class CollectionSynchronizer<T>
     {
         private sealed class Slot : global::System.IDisposable
         {
