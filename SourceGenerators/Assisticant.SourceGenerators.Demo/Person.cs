@@ -13,5 +13,8 @@ namespace Assisticant.SourceGenerators.Demo
     {
         [Observable] public partial string Name { get; set; }
         [Observable] public partial int Age { get; set; }
+
+        // Null until somebody gives one. The generated half repeats the "?".
+        [Observable] public partial string? Nickname { get; set; }
     }
 }

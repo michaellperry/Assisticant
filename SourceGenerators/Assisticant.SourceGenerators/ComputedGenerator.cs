@@ -296,11 +296,11 @@ namespace Assisticant.Fields
             var collectionElementType = GetEnumerableElementType(method.ReturnType);
             if (collectionElementType != null)
             {
-                var elementTypeDisplay = collectionElementType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                var elementTypeDisplay = collectionElementType.ToDisplayString(GeneratedTypeFormat);
                 return MethodResult.CollectionSuccess(ns, typeChain, method.Name, propertyName, elementTypeDisplay, backingFieldName);
             }
 
-            var scalarTypeDisplay = method.ReturnType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            var scalarTypeDisplay = method.ReturnType.ToDisplayString(GeneratedTypeFormat);
             var notifiesPropertyChanged = method.ContainingType.GetAttributes()
                 .Any(a => a.AttributeClass?.ToDisplayString() == NotifyPropertyChangedAttributeFullName);
 

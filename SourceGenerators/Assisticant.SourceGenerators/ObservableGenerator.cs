@@ -174,7 +174,7 @@ namespace Assisticant.Fields
                 .Where(m => !m.IsKind(SyntaxKind.PartialKeyword))
                 .Select(m => m.Text);
 
-            var elementTypeDisplay = property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            var elementTypeDisplay = property.Type.ToDisplayString(GeneratedTypeFormat);
             var backingFieldName = "__" + char.ToLowerInvariant(property.Name[0]) + property.Name.Substring(1) + "Field";
             var ns = GetNamespace(property.ContainingType);
             var notifiesPropertyChanged = property.ContainingType.GetAttributes()

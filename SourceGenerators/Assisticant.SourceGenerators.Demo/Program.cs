@@ -158,6 +158,28 @@ namespace Assisticant.SourceGenerators.Demo
                 : "FAIL: collection recompute did not behave as expected.");
 
             ok &= collectionOk;
+
+            // --- Nullable reference types demo ---
+            // Mostly a compile-time check: this project treats warnings as errors, so
+            // it does not build if a generator drops the "?" from a declared type.
+            Console.WriteLine();
+            Console.WriteLine("--- Nullable reference types demo ---");
+
+            bool startsNull = carolViewModelAfter.Nickname == null
+                && rosterViewModel.Nicknames.All(nickname => nickname == null);
+
+            roster.People.First(p => p.Name == "Carol").Nickname = "Caz";
+            Pump();
+
+            bool nullableOk = startsNull
+                && carolViewModelAfter.Nickname == "Caz"
+                && rosterViewModel.Nicknames.SequenceEqual(new string?[] { "Caz", null });
+
+            Console.WriteLine(nullableOk
+                ? "OK: nullable [Observable], [Computed] and collection element types keep their nullability."
+                : "FAIL: a nullable property did not behave as expected.");
+
+            ok &= nullableOk;
             Environment.Exit(ok ? 0 : 1);
         }
     }

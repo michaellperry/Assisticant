@@ -22,5 +22,9 @@ namespace Assisticant.SourceGenerators.Demo
 
         [Computed] private IEnumerable<PersonViewModel> ComputePeople() =>
             _roster.People.Select(p => new PersonViewModel(p));
+
+        // The elements of a collection can be null as well: ObservableCollection<string?>.
+        [Computed] private IEnumerable<string?> ComputeNicknames() =>
+            _roster.People.Select(p => p.Nickname);
     }
 }

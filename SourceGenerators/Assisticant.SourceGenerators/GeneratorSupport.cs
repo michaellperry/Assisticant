@@ -73,6 +73,15 @@ namespace Assisticant.SourceGenerators
                 .ToList();
         }
 
+        /// <summary>
+        /// How a declared type is written in generated code. FullyQualifiedFormat alone
+        /// omits the "?" of a nullable reference type, which makes the two halves of a
+        /// partial property disagree (CS9256).
+        /// </summary>
+        public static readonly SymbolDisplayFormat GeneratedTypeFormat =
+            SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(
+                SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
         public static string GetNamespace(INamedTypeSymbol containingType)
         {
             var containingNamespace = containingType.ContainingNamespace;

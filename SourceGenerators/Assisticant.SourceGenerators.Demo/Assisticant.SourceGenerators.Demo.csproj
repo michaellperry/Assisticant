@@ -6,6 +6,9 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Generated code compiles as part of the consumer, so a warning in it breaks a
+         consumer that treats warnings as errors. Hold the demo to that. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 
     <!-- Dump what the generator actually emitted, for inspection, outside the
          project directory so it isn't also picked up by the default **/*.cs glob. -->

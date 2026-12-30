@@ -46,6 +46,9 @@ namespace Assisticant.SourceGenerators.Demo
         // Property name is derived by stripping the "Get" prefix: "IsAdult".
         [Computed] private bool GetIsAdult() => _person.Age >= 18;
 
+        // A [Computed] value can be null too, and the generated property says so.
+        [Computed] private string? ComputeNickname() => _person.Nickname;
+
         // Depends on IsSelected - a [Computed] property on this ViewModel
         // depending on an [Observable] property on the same ViewModel, not on
         // the injected Model at all.

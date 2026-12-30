@@ -417,6 +417,9 @@ intentional, not a missing case to route around.
     (never a `Reset`) on `RosterViewModel.People`, while a captured item's
     `PersonViewModel` instance - and its own `IsSelected` - survives the
     recompute unchanged (recycled, not rebuilt).
+  - `Nickname` on `Person` and `PersonViewModel`, and `Nicknames` on
+    `RosterViewModel`, are declared nullable. The project treats warnings as
+    errors, so it does not build if a generator drops the `?`.
 - `NuGet.Config` - scoped to this subtree only; it resets package sources to
   nuget.org because the repo's machine-wide NuGet config points at an internal,
   VPN-only feed that isn't reachable in every environment. It doesn't affect
