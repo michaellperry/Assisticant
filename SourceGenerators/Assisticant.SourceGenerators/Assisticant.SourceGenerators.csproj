@@ -23,13 +23,13 @@
        output; NoPackageAnalysis silences NU5128 ("no lib/ref assemblies"), which is
        expected for an analyzer-only package. DevelopmentDependency=true keeps this
        from flowing as a transitive compile-time dependency to a consumer's consumers.
-       PackageId/Version are left unset here so each alpha push can supply
-       -p:PackageId=/-p:PackageVersion= at pack time without editing this file. -->
+       The version is not set here: NuGet/pack.ps1 gives this package the version in
+       NuGet/Core/assisticant.nuspec, because the two are released together. -->
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <NoPackageAnalysis>true</NoPackageAnalysis>
     <DevelopmentDependency>true</DevelopmentDependency>
-    <Description>Roslyn source generators for Assisticant: [Observable] (Model properties), [Computed] (ViewModel properties and recycled ObservableCollection&lt;T&gt; projections), [NotifyPropertyChanged], and [Command] - generated without runtime reflection. Prototype/alpha - see https://github.com/michaellperry/Assisticant/pull/49.</Description>
+    <Description>Roslyn source generators for Assisticant: [Observable] (Model properties), [Computed] (ViewModel properties and recycled ObservableCollection&lt;T&gt; projections), [NotifyPropertyChanged], and [Command] - generated without runtime reflection. Install the same version of Assisticant.</Description>
     <Authors>Michael L Perry</Authors>
     <PackageTags>mvvm viewmodel databinding sourcegenerator roslyn maui inotifypropertychanged icommand</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

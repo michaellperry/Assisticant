@@ -1,0 +1,88 @@
+name: Release
+
+# Builds, packs and tests Assisticant and Assisticant.SourceGenerators. Publishes them to
+# nuget.org only when run by hand on master with dry-run cleared. The version is the one in
+# NuGet/Core/assisticant.nuspec.
+on:
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Build, pack and test, but do not publish
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Pack and test the packages
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      - name: Pack
+        run: .\NuGet\pack.ps1
+
+      - name: Test in a modern .NET application
+        run: dotnet run --project NuGet/PackageTest/Modern
+
+      - name: Test in WPF on .NET Framework
+        run: dotnet run --project NuGet/PackageTest/Wpf -f net48
+
+      - name: Test in WPF on modern .NET
+        run: dotnet run --project NuGet/PackageTest/Wpf -f net8.0-windows
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: packages/release/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    name: Publish to nuget.org
+    needs: package
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && !inputs.dry-run
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # trusted publishing
+      contents: write # the tag and the GitHub release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packages
+
+      # Exchanges this run's identity for an API key that lasts an hour. nuget.org needs a
+      # trusted publishing policy that names this repository and this file, release.yml.
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: michaellperry
+
+      # Safe to run again: a version that is already there is skipped.
+      - name: Publish
+        env:
+          KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "packages/*.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(basename packages/Assisticant.SourceGenerators.*.nupkg .nupkg)
+          version=${version#Assisticant.SourceGenerators.}
+          if gh release view "$version" > /dev/null 2>&1; then exit 0; fi
+          prerelease=$([[ $version == *-* ]] && echo --prerelease || true)
+          gh release create "$version" --target "$GITHUB_SHA" --generate-notes $prerelease

@@ -1,0 +1,16 @@
+<Project>
+  <!-- Installs the packages that NuGet/pack.ps1 made, never ones from a shared cache. -->
+  <PropertyGroup>
+    <LangVersion>13</LangVersion>
+    <Nullable>enable</Nullable>
+    <OutputType>Exe</OutputType>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestoreAdditionalProjectSources>$(MSBuildThisFileDirectory)..\..\packages\release</RestoreAdditionalProjectSources>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)obj\packages</RestorePackagesPath>
+    <AssisticantVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../Core/assisticant.nuspec')), '&lt;version&gt;(.*?)&lt;').Groups[1].Value)</AssisticantVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Assisticant" Version="[$(AssisticantVersion)]" />
+    <PackageReference Include="Assisticant.SourceGenerators" Version="[$(AssisticantVersion)]" />
+  </ItemGroup>
+</Project>
