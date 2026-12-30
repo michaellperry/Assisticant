@@ -285,7 +285,7 @@ namespace Assisticant.Fields
             if (method.ReturnsVoid)
                 return MethodResult.Error(Diagnostic.Create(MethodReturnsVoidDiagnostic, location, method.Name));
 
-            string? candidateName = GetExplicitPropertyName(method) ?? DerivePropertyName(method.Name);
+            string? candidateName = GetPropertyName(method);
             if (string.IsNullOrEmpty(candidateName) || candidateName == method.Name)
                 return MethodResult.Error(Diagnostic.Create(CannotDeriveNameDiagnostic, location, method.Name));
 
@@ -330,6 +330,18 @@ namespace Assisticant.Fields
 
             return null;
         }
+
+        /// <summary>
+        /// The property that a [Computed] method generates, or null if it is not one. Generators
+        /// cannot see each other's output, so <see cref="CommandGenerator"/> asks.
+        /// </summary>
+        public static string? GetGeneratedPropertyName(IMethodSymbol method) =>
+            method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == ComputedAttributeFullName)
+                ? GetPropertyName(method)
+                : null;
+
+        private static string? GetPropertyName(IMethodSymbol method) =>
+            GetExplicitPropertyName(method) ?? DerivePropertyName(method.Name);
 
         private static string? GetExplicitPropertyName(IMethodSymbol method)
         {

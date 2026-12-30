@@ -335,12 +335,12 @@ method's name plus `"Command"` (or given explicitly via
 problem to work around here, since the method and the generated property
 never share a name.
 
-`CanClearSelection` is found purely by naming convention - a parameterless,
-bool-returning method named `"Can"` + the command method's name, on the same
-class - matching the convention Assisticant's existing reflection-based
-`Metas/CommandMeta.cs` already uses. It isn't itself attributed; if no such
-method exists, the command is always executable (`GeneratedCommand` is
-constructed with `null` for `canExecute`).
+`CanClearSelection` is found purely by naming convention: a `bool` property, or a
+`bool` method without parameters, named `"Can"` + the command method's name, on the
+same class. It needs no attribute, though a property that `[Computed]` generates works
+too. If there is none, the command is always executable (`GeneratedCommand` is
+constructed with `null` for `canExecute`). If there is one that can't be used,
+`ASSISTICANT305` says so.
 
 **This is where Assisticant's dependency tracking beats MAUI's own commanding
 model, not just matches it.** MAUI's own docs are explicit: *"Unlike some UI
@@ -415,7 +415,7 @@ view passes before its parameter is bound.
 
 The condition takes no parameter, even when the command does. A view can pass a
 different parameter on every call, so there is no single value to cache and
-invalidate. A `Can` method with parameters is not used, and `ASSISTICANT305` says so.
+invalidate. A `Can` method with parameters gives the warning `ASSISTICANT305`.
 
 #### Where the command types live
 

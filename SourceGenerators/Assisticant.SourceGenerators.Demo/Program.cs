@@ -207,9 +207,16 @@ namespace Assisticant.SourceGenerators.Demo
                 && statuses.SequenceEqual(new[] { "Inviting", "Ready" })
                 && canInvite.SequenceEqual(new[] { false, true });
 
+            // CanInvite is a method, CanRefresh is a [Computed] property, and CanExport is an
+            // ordinary property.
+            var conditional = new System.Windows.Input.ICommand[] { invite.InviteCommand, invite.RefreshCommand, invite.ExportCommand };
+            int changes = 0;
+            foreach (var command in conditional)
+                command.CanExecuteChanged += (_, __) => changes++;
+            asyncOk &= conditional.All(command => command.CanExecute("Grace"));
             invite.IsClosed = true;
             Pump();
-            asyncOk &= !invite.InviteCommand.CanExecute("Grace");
+            asyncOk &= changes == 3 && !conditional.Any(command => command.CanExecute("Grace"));
 
             invite.SetNicknameCommand.Execute("Frankie");
             asyncOk &= guests.People[0].Nickname == "Frankie";

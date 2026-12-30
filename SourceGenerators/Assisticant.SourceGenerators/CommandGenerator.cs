@@ -31,11 +31,10 @@ namespace Assisticant.SourceGenerators
     /// live in the Assisticant library (Assisticant/Commands) rather than in generated code,
     /// so that projects which reference each other share one definition.
     ///
-    /// <c>CanClearSelection</c> is discovered purely by naming convention - a
-    /// parameterless, bool-returning method named "Can" + the command method's name,
-    /// on the same class - matching Assisticant's existing reflection-based
-    /// <c>Metas/CommandMeta.cs</c> convention; it isn't itself attributed. If no such
-    /// method exists, the command is always executable.
+    /// <c>CanClearSelection</c> is discovered purely by naming convention - a bool property,
+    /// or a parameterless method that returns bool, named "Can" + the command method's name,
+    /// on the same class. It needs no attribute, though a [Computed] property works too. If
+    /// there is none, the command is always executable.
     ///
     /// <b>Why this needs no manual "RefreshCanExecutes()" bookkeeping</b> (the pattern
     /// MAUI's own docs show for its own <c>Command</c> class): the command wraps the
@@ -71,7 +70,7 @@ namespace Assisticant.Fields
     ///
     /// generates a property named by appending ""Command"" to the method's name (here,
     /// ""ClearSelectionCommand""), or by the name given to the attribute:
-    /// [Command(""PropertyName"")]. If a parameterless, bool-returning method named
+    /// [Command(""PropertyName"")]. If a bool property or parameterless bool method named
     /// ""Can"" + the method's name exists on the same class (e.g. ""CanClearSelection""),
     /// it's used as the CanExecute predicate automatically - no attribute needed on it.
     /// The containing type (and every enclosing type, if nested) must be declared
@@ -121,10 +120,10 @@ namespace Assisticant.Fields
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true);
 
-        private static readonly DiagnosticDescriptor ConditionHasParametersDiagnostic = new DiagnosticDescriptor(
+        private static readonly DiagnosticDescriptor UnusableConditionDiagnostic = new DiagnosticDescriptor(
             id: "ASSISTICANT305",
-            title: "Command condition takes no parameter",
-            messageFormat: "Method 'Can{0}' declares parameters, so it is not used to enable the command '{0}'; a command's condition takes none",
+            title: "Command condition cannot be used",
+            messageFormat: "'Can{0}' does not enable or disable the command '{0}'; make it a bool property, or a bool method without parameters",
             category: "Assisticant.SourceGenerators",
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true);
@@ -178,17 +177,17 @@ namespace Assisticant.Fields
             var ns = GetNamespace(method.ContainingType);
             var backingFieldName = "__" + char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1) + "Field";
 
-            var canExecuteMethodName = FindCanExecuteMethodName(method);
+            var condition = FindCondition(method, out var conditionIsUnusable);
 
             var parameterType = viewParameters.Count == 1
                 ? viewParameters[0].Type.ToDisplayString(GeneratedTypeFormat)
                 : null;
 
-            var result = MethodResult.Success(ns, typeChain, method.Name, propertyName, backingFieldName, canExecuteMethodName, isAsync, canCancel, parameterType);
+            var result = MethodResult.Success(ns, typeChain, method.Name, propertyName, backingFieldName, condition, isAsync, canCancel, parameterType);
             if (method.IsAsync && method.ReturnsVoid)
                 result.Warnings.Add(Diagnostic.Create(AsyncVoidDiagnostic, location, method.Name));
-            if (canExecuteMethodName == null && HasConditionWithParameters(method))
-                result.Warnings.Add(Diagnostic.Create(ConditionHasParametersDiagnostic, location, method.Name));
+            if (conditionIsUnusable)
+                result.Warnings.Add(Diagnostic.Create(UnusableConditionDiagnostic, location, method.Name));
             return result;
         }
 
@@ -209,23 +208,30 @@ namespace Assisticant.Fields
         }
 
         /// <summary>
-        /// Looks for a parameterless, bool-returning method named "Can" + the command
-        /// method's name on the same containing type - matching the naming convention
-        /// Metas/CommandMeta.cs already uses for the reflection-based proxy.
+        /// Looks for the condition named "Can" + the command method's name on the same
+        /// containing type: a parameterless method or a property that returns bool. The
+        /// property is what Metas/CommandMeta.cs looks for, and it can be one that a
+        /// [Computed] method generates. Returns an expression for a Func&lt;bool&gt;, or null.
         /// </summary>
-        private static string? FindCanExecuteMethodName(IMethodSymbol method)
+        private static string? FindCondition(IMethodSymbol method, out bool isUnusable)
         {
-            var canExecuteName = "Can" + method.Name;
-            var candidate = method.ContainingType.GetMembers(canExecuteName)
-                .OfType<IMethodSymbol>()
-                .FirstOrDefault(m => m.Parameters.Length == 0 && m.ReturnType.SpecialType == SpecialType.System_Boolean);
-            return candidate?.Name;
+            var name = "Can" + method.Name;
+            var members = method.ContainingType.GetMembers(name);
+            var computed = method.ContainingType.GetMembers().OfType<IMethodSymbol>()
+                .Where(m => ComputedGenerator.GetGeneratedPropertyName(m) == name).ToList();
+
+            isUnusable = false;
+            if (members.OfType<IMethodSymbol>().Any(m => m.Parameters.Length == 0 && IsBool(m.ReturnType)))
+                return name;
+            if (members.OfType<IPropertySymbol>().Any(p => p.GetMethod != null && IsBool(p.Type)) ||
+                computed.Any(m => IsBool(m.ReturnType)))
+                return "() => " + name;
+
+            isUnusable = members.Length > 0 || computed.Count > 0;
+            return null;
         }
 
-        private static bool HasConditionWithParameters(IMethodSymbol method) =>
-            method.ContainingType.GetMembers("Can" + method.Name)
-                .OfType<IMethodSymbol>()
-                .Any(m => m.Parameters.Length > 0 && m.ReturnType.SpecialType == SpecialType.System_Boolean);
+        private static bool IsBool(ITypeSymbol type) => type.SpecialType == SpecialType.System_Boolean;
 
         private static void Execute(SourceProductionContext spc, ImmutableArray<MethodResult> all)
         {
@@ -295,7 +301,7 @@ namespace Assisticant.Fields
                     .Append("public ").Append(propertyType).Append(' ').Append(member.PropertyName)
                     .Append(" => ").Append(member.BackingFieldName)
                     .Append(" ??= new ").Append(commandType).Append('(').Append(execute).Append(", ")
-                    .Append(member.CanExecuteMethodName ?? "null").AppendLine(");");
+                    .Append(member.Condition ?? "null").AppendLine(");");
                 if (member.CanCancel)
                     Indent(sb, indent)
                         .Append("public global::System.Windows.Input.ICommand Cancel").Append(member.PropertyName)
@@ -322,7 +328,7 @@ namespace Assisticant.Fields
             public string MethodName = "";
             public string PropertyName = "";
             public string BackingFieldName = "";
-            public string? CanExecuteMethodName;
+            public string? Condition;
             public bool IsAsync;
             public bool CanCancel;
             public string? ParameterType;
@@ -331,7 +337,7 @@ namespace Assisticant.Fields
 
             public static MethodResult Success(
                 string ns, List<TypeFrame> typeChain, string methodName, string propertyName,
-                string backingFieldName, string? canExecuteMethodName, bool isAsync, bool canCancel, string? parameterType) =>
+                string backingFieldName, string? condition, bool isAsync, bool canCancel, string? parameterType) =>
                 new MethodResult
                 {
                     Namespace = ns,
@@ -339,7 +345,7 @@ namespace Assisticant.Fields
                     MethodName = methodName,
                     PropertyName = propertyName,
                     BackingFieldName = backingFieldName,
-                    CanExecuteMethodName = canExecuteMethodName,
+                    Condition = condition,
                     IsAsync = isAsync,
                     CanCancel = canCancel,
                     ParameterType = parameterType,

@@ -32,6 +32,9 @@ namespace Assisticant.SourceGenerators.Demo
 
         [Command] private async Task Refresh() => await _server();
 
+        // The condition can be a property, here one that [Computed] generates.
+        [Computed] private bool ComputeCanRefresh() => !IsClosed;
+
         // The command supplies the token. This also generates CancelImportCommand.
         [Command] private async Task Import(string path, CancellationToken cancel)
         {
@@ -42,6 +45,8 @@ namespace Assisticant.SourceGenerators.Demo
         // Overloaded, and with a token but no parameter from the view.
         [Command] private Task Export(CancellationToken cancel) => Task.Delay(Timeout.Infinite, cancel);
         private Task Export() => Export(CancellationToken.None);
+
+        private bool CanExport => !IsClosed;
 
         // Void, with a parameter that a view may leave null.
         [Command] private void SetNickname(string? nickname) => _roster.People[0].Nickname = nickname;
