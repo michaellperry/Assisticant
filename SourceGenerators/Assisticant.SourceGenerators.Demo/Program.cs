@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Assisticant;
 
 namespace Assisticant.SourceGenerators.Demo
@@ -180,6 +181,68 @@ namespace Assisticant.SourceGenerators.Demo
                 : "FAIL: a nullable property did not behave as expected.");
 
             ok &= nullableOk;
+
+            // --- Asynchronous [Command] demo ---
+            Console.WriteLine();
+            Console.WriteLine("--- Asynchronous [Command] demo ---");
+
+            var server = new TaskCompletionSource();
+            var guests = new Roster();
+            var invite = new InviteViewModel(guests, () => server.Task);
+
+            var statuses = new List<string>();
+            invite.PropertyChanged += (_, e) => { if (e.PropertyName == "Status") statuses.Add(invite.Status); };
+            var canInvite = new List<bool>();
+            invite.InviteCommand.CanExecuteChanged += (_, __) => canInvite.Add(invite.InviteCommand.CanExecute("Frank"));
+            bool asyncOk = invite.Status == "Ready" && invite.InviteCommand.CanExecute("Frank");
+
+            Task inviting = invite.InviteCommand.ExecuteAsync("Frank");
+            Pump();
+            asyncOk &= guests.People.Count == 0 && !invite.RefreshCommand.IsRunning;
+
+            server.SetResult();
+            inviting.GetAwaiter().GetResult();
+            Pump();
+            asyncOk &= guests.People.Single().Name == "Frank"
+                && statuses.SequenceEqual(new[] { "Inviting", "Ready" })
+                && canInvite.SequenceEqual(new[] { false, true });
+
+            // CanInvite is a method, CanRefresh is a [Computed] property, and CanExport is an
+            // ordinary property.
+            var conditional = new System.Windows.Input.ICommand[] { invite.InviteCommand, invite.RefreshCommand, invite.ExportCommand };
+            int changes = 0;
+            foreach (var command in conditional)
+                command.CanExecuteChanged += (_, __) => changes++;
+            asyncOk &= conditional.All(command => command.CanExecute("Grace"));
+            invite.IsClosed = true;
+            Pump();
+            asyncOk &= changes == 3 && !conditional.Any(command => command.CanExecute("Grace"));
+
+            invite.SetNicknameCommand.Execute("Frankie");
+            asyncOk &= guests.People[0].Nickname == "Frankie";
+            invite.SetNicknameCommand.Execute(null);
+            asyncOk &= guests.People[0].Nickname == null;
+
+            foreach (var (command, cancel) in new[]
+            {
+                (invite.ImportCommand.ExecuteAsync("guests.csv"), invite.CancelImportCommand),
+                (invite.ExportCommand.ExecuteAsync(), invite.CancelExportCommand),
+            })
+            {
+                asyncOk &= !command.IsCompleted && cancel.CanExecute(null);
+                cancel.Execute(null);
+                // No synchronization context here, so the command ends on another thread.
+                try { command.GetAwaiter().GetResult(); asyncOk = false; }
+                catch (OperationCanceledException) { }
+                asyncOk &= !cancel.CanExecute(null);
+            }
+            asyncOk &= guests.People.Count == 1;
+
+            Console.WriteLine(asyncOk
+                ? "OK: the command was disabled while it ran, Status followed it, parameters reached their methods, and commands were canceled."
+                : "FAIL: an asynchronous command did not behave as expected.");
+
+            ok &= asyncOk;
             Environment.Exit(ok ? 0 : 1);
         }
     }

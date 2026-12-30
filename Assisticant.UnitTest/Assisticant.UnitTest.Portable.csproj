@@ -71,6 +71,7 @@
     <Compile Include="ContactListData\ContactListSortOrder.cs" />
     <Compile Include="ContactListData\ContactListViewModel.cs" />
     <Compile Include="ContactListData\ContactViewModel.cs" />
+    <Compile Include="CommandTest.cs" />
     <Compile Include="ComputedListTest.cs" />
     <Compile Include="DictionaryTests.cs" />
     <Compile Include="DirectConcurrencyTest.cs" />
@@ -91,6 +92,7 @@
     <Compile Include="SortedCollectionTest.cs" />
     <Compile Include="SourceData.cs" />
     <Compile Include="SubscriptionTest.cs" />
+    <Compile Include="TestScheduler.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />

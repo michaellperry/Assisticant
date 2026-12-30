@@ -69,6 +69,12 @@
     <Compile Include="Fields\ComputedSubscription.cs" />
     <Compile Include="Fields\Observable.cs" />
     <Compile Include="InertialProperty.cs" />
+    <Compile Include="Commands\AsyncExecution.cs" />
+    <Compile Include="Commands\CommandCondition.cs" />
+    <Compile Include="Commands\CommandParameter.cs" />
+    <Compile Include="Commands\GeneratedAsyncCommand.cs" />
+    <Compile Include="Commands\GeneratedCommand.cs" />
+    <Compile Include="Commands\IAsyncCommand.cs" />
     <Compile Include="MakeCommand.cs" />
     <Compile Include="MemoizedTypeName.cs" />
     <Compile Include="Metas\AtomSlot.cs" />

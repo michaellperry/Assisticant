@@ -10,17 +10,10 @@ namespace Assisticant.UnitTest
     [TestClass]
     public class SubscriptionTest
     {
-        private static Queue<Action> _updateQueue;
-
         [TestInitialize]
         public void Initialize()
         {
-            if (_updateQueue == null)
-            {
-                _updateQueue = new Queue<Action>();
-                UpdateScheduler.Initialize(a => _updateQueue.Enqueue(a));
-            }
-            _updateQueue.Clear();
+            TestScheduler.Reset();
         }
 
         [TestMethod]
@@ -32,10 +25,10 @@ namespace Assisticant.UnitTest
             int count = 0;
             target.Subscribe(i => count++);
 
-            Process();
+            TestScheduler.Process();
             count.Should().Be(1);
             source.Value = 42;
-            Process();
+            TestScheduler.Process();
             count.Should().Be(2);
         }
 
@@ -48,15 +41,15 @@ namespace Assisticant.UnitTest
             int count = 0;
             var subscription = target.Subscribe(i => count++);
 
-            Process();
+            TestScheduler.Process();
             count.Should().Be(1);
             source.Value = 42;
-            Process();
+            TestScheduler.Process();
             count.Should().Be(2);
 
             subscription.Unsubscribe();
             source.Value = 24;
-            Process();
+            TestScheduler.Process();
             count.Should().Be(2);
         }
 
@@ -74,12 +67,12 @@ namespace Assisticant.UnitTest
                 created++;
             });
 
-            Process();
+            TestScheduler.Process();
             created.Should().Be(1);
             counter.Count.Should().Be(1);
 
             source.Value = 42;
-            Process();
+            TestScheduler.Process();
             created.Should().Be(1);
             counter.Count.Should().Be(2);
         }
@@ -94,20 +87,14 @@ namespace Assisticant.UnitTest
             source.Value = 3;
             target.Subscribe((n, o) => { newValue = n; oldValue = o; });
 
-            Process();
+            TestScheduler.Process();
             newValue.Should().Be(3);
             oldValue.Should().Be(0);
 
             source.Value = 7;
-            Process();
+            TestScheduler.Process();
             newValue.Should().Be(7);
             oldValue.Should().Be(3);
-        }
-
-        private void Process()
-        {
-            while (_updateQueue.Any())
-                _updateQueue.Dequeue()();
         }
 
         private class Counter

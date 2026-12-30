@@ -328,19 +328,19 @@ public ICommand ClearSelectionCommand =>
     __clearSelectionCommandField ??= new GeneratedCommand(ClearSelection, CanClearSelection);
 ```
 
-`[Command]` goes on a parameterless, void-returning method - it becomes
-`GeneratedCommand`'s `Action` (its `Execute`). The property name is the
+`[Command]` goes on a method that returns `void` or `Task` and takes at most one
+parameter (both covered below). The property name is the
 method's name plus `"Command"` (or given explicitly via
 `[Command("PropertyName")]`) - unlike `[Computed]`, there's no name-collision
 problem to work around here, since the method and the generated property
 never share a name.
 
-`CanClearSelection` is found purely by naming convention - a parameterless,
-bool-returning method named `"Can"` + the command method's name, on the same
-class - matching the convention Assisticant's existing reflection-based
-`Metas/CommandMeta.cs` already uses. It isn't itself attributed; if no such
-method exists, the command is always executable (`GeneratedCommand` is
-constructed with `null` for `canExecute`).
+`CanClearSelection` is found purely by naming convention: a `bool` property, or a
+`bool` method without parameters, named `"Can"` + the command method's name, on the
+same class. It needs no attribute, though a property that `[Computed]` generates works
+too. If there is none, the command is always executable (`GeneratedCommand` is
+constructed with `null` for `canExecute`). If there is one that can't be used,
+`ASSISTICANT305` says so.
 
 **This is where Assisticant's dependency tracking beats MAUI's own commanding
 model, not just matches it.** MAUI's own docs are explicit: *"Unlike some UI
@@ -357,14 +357,72 @@ declared, so there's no `RefreshCanExecutes()`-style bookkeeping to maintain
 at every call site that might affect it, and no `[NotifyCanExecuteChangedFor]`-style
 attribute listing the way `CommunityToolkit.Mvvm` needs either.
 
-**Scope of this prototype:** only parameterless commands are supported - not
-MAUI's `Command<T>`/`CommandParameter` pattern. A parameter supplied by the
-platform at `Execute`/`CanExecute` call time isn't a value Assisticant's
-dependency graph can track the way `Computed<T>` tracks a captured
-no-argument delegate's reads (there's no single cached value to invalidate
-when the caller can pass a different parameter on every call), so it doesn't
-fit this generator's model without more design work. `ASSISTICANT302` is
-intentional, not a missing case to route around.
+#### Asynchronous commands
+
+```csharp
+[Command] private async Task Invite(string name) { ... }
+private bool CanInvite() => !IsClosed;
+
+[Computed] private string ComputeStatus() => InviteCommand.IsRunning ? "Inviting" : "Ready";
+```
+
+A method that returns `Task` becomes an `IAsyncCommand`, or an `IAsyncCommand<T>`
+if it takes a parameter:
+
+- **It is disabled while it runs**, in addition to whatever `CanInvite` says.
+- **`IsRunning` is observable.** A `[Computed]` that reads it depends on it, and a
+  view can bind to `InviteCommand.IsRunning` directly.
+- **`ExecuteAsync` returns the method's task**, so a test or another method can wait
+  for it. It fails if the command is already running. A second click does nothing.
+- **Exceptions are not swallowed.** `ExecuteAsync` passes them to its caller. When a
+  view executes the command, they are raised on the UI thread, as from any event
+  handler. Catch what the user should see inside the method.
+- **Start it on the UI thread**, and don't use `ConfigureAwait(false)` in the method
+  before changing an observable.
+
+An `async void` method still compiles, with the warning `ASSISTICANT304`, because the
+command can't tell when it finishes.
+
+`[Computed]` methods stay synchronous: dependencies are recorded per thread, so
+anything read after an `await` would be missed.
+
+#### Cancellation
+
+```csharp
+[Command] private async Task Upload(string path, CancellationToken cancel) { ... }
+```
+
+A last parameter of type `CancellationToken` comes from the command, not from the view.
+It adds a second command, `CancelUploadCommand`:
+
+- **It is enabled** from when the command starts until it is asked to stop.
+- **`UploadCommand.IsRunning` stays true until the method returns.** Cancellation is a
+  request, and it undoes nothing that the method already did.
+- **A canceled click ends quietly.** `ExecuteAsync` reports the cancellation to its
+  caller. An `OperationCanceledException` that nobody asked for, such as an
+  `HttpClient` timeout, is still raised as an error.
+
+Each run gets its own token. To stop everything when a screen closes, give the view
+model a token of its own and use that in its methods. Don't count on cancellation when
+the application exits: the process may end without warning, so save work that has to
+survive, and resume it.
+
+#### Parameters
+
+The view's `CommandParameter` is passed to the method. The command is disabled while
+the parameter has the wrong type, including `null` for a value type, which is what a
+view passes before its parameter is bound.
+
+The condition takes no parameter, even when the command does. A view can pass a
+different parameter on every call, so there is no single value to cache and
+invalidate. A `Can` method with parameters gives the warning `ASSISTICANT305`.
+
+#### Where the command types live
+
+`GeneratedCommand`, `GeneratedAsyncCommand` and `IAsyncCommand` are in the Assisticant
+library, in `Assisticant/Commands`. Generated code needs a version of the library that
+has them. They are not generated because each project would get its own copy, and a
+project that references another would see two (`CS0436`).
 
 ## Layout
 
@@ -377,17 +435,14 @@ intentional, not a missing case to route around.
     (`[NotifyPropertyChanged]`) that `ObservableGenerator`/`ComputedGenerator`
     call into; see its doc comment for why it's a separate generator rather
     than something either of them emits directly.
-  - `CommandGenerator.cs` - the ICommand generator (`[Command]`); also emits
-    the `GeneratedCommand` runtime type it generates properties in terms of.
+  - `CommandGenerator.cs` - the ICommand generator (`[Command]`). The command
+    types it uses are in the library, in `Assisticant/Commands`.
   - `GeneratorSupport.cs` - helpers shared by all four (partial-type-chain
     validation - including the class-itself case `[NotifyPropertyChanged]`
     needs - namespace/indentation rendering, and the shared attribute-name
     constant used to recognize `[NotifyPropertyChanged]`).
-  - All four emit their own attribute (and, for `[Command]`/`[Computed]`
-    collection mode, the `GeneratedCommand`/`CollectionSynchronizer<T>`
-    runtime types) via `RegisterPostInitializationOutput`, so trying this
-    needs no changes to the main `Assisticant`/`Assisticant.Netstandard`
-    projects.
+  - All four emit their own attribute (and, for `[Computed]` collection mode, the
+    internal `CollectionSynchronizer<T>`) via `RegisterPostInitializationOutput`.
 - `Assisticant.SourceGenerators.Demo/` - a `net8.0` console app (needs
   `LangVersion` 13+ for partial properties; the project already sets
   `LangVersion=latest`) that references all four generators as analyzers and
@@ -405,6 +460,8 @@ intentional, not a missing case to route around.
   - `RosterViewModel.cs` - a ViewModel whose `People` is `[Computed]` in
     collection mode: `IEnumerable<PersonViewModel>` projected from the
     injected `Roster`'s `ObservableList<Person>`.
+  - `InviteViewModel.cs` - a ViewModel with asynchronous commands, commands that
+    take a parameter, and commands that can be canceled.
   - `Program.cs` - proves `PropertyChanged` fires exactly when something a
     property actually depends on changes - whether that dependency is the
     injected Model (`Greeting`, `IsAdult`) or the ViewModel's own state
@@ -469,9 +526,11 @@ In `RosterViewModel.cs` (`[Computed]` collection mode) and `PersonViewModel.cs`:
   same mistake: `ASSISTICANT001`/`ASSISTICANT101`/`ASSISTICANT201`/`ASSISTICANT301`.
 
 `[Command]`:
-- Give `ClearSelection` a parameter → `ASSISTICANT302` (this prototype's
-  scope boundary, not a bug).
-- Make `ClearSelection` return a value instead of `void` → `ASSISTICANT303`.
+- Give `ClearSelection` a `CancellationToken` → `ASSISTICANT306`.
+- Give `ClearSelection` two parameters → `ASSISTICANT302`.
+- Make `ClearSelection` return an `int` → `ASSISTICANT303`.
+- Make `Invite` `async void` → the warning `ASSISTICANT304`.
+- Give `CanInvite` a parameter → the warning `ASSISTICANT305`.
 - Rename `CanClearSelection` to anything else → `ClearSelectionCommand` is
   still generated, just always executable (`CanExecute` returns `true`
   unconditionally) - no diagnostic, since an unguarded command is valid.
@@ -515,9 +574,8 @@ keeps working unchanged for ViewModels that don't opt in.
 - `[Computed]`'s "strip a Compute/Get prefix" name derivation is a simple
   convention, not configurable beyond the explicit-name attribute argument.
 - The partial-property style requires C# 13 (ships with recent .NET SDKs).
-- `[Command]` doesn't support MAUI's `Command<T>`/`CommandParameter` pattern
-  (see its section above) or batching multiple property changes from one
-  `Execute` into a single UI update pass the way WPF's proxy does via
+- `[Command]` doesn't batch multiple property changes from one `Execute` into a
+  single UI update pass the way WPF's proxy does via
   `UpdateScheduler.Begin()`/`End()`.
 - `[Computed]` collection mode has no diagnostic for the single biggest
   footgun in using it: a recycled item type (like `PersonViewModel`) that
