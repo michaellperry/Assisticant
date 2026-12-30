@@ -1,12 +1,13 @@
 ---
 name: assisticant-source-generators
-description: Captures the opinions, feature set, and platform support of Assisticant's [Observable]/[Computed]/[NotifyPropertyChanged]/[Command] source-generator prototype (SourceGenerators/), so an agent can decide which attribute or pattern to reach for on a given platform and desired binding behavior. Use when writing or reviewing an Assisticant Model or ViewModel class; deciding whether a property, collection, or command needs [Observable], [Computed] (scalar or collection mode), [NotifyPropertyChanged], or [Command]; choosing between ObservableList<T>/ComputedList<T> and a generator-based collection; asking whether a ViewModel needs INotifyPropertyChanged or ICommand for WPF, UWP, Android, iOS, or MAUI specifically; or reviewing a recycled ViewModel's Equals/GetHashCode correctness.
+description: Captures the opinions, feature set, and platform support of Assisticant's [Observable]/[Computed]/[NotifyPropertyChanged]/[Command] source generators (SourceGenerators/), so an agent can decide which attribute or pattern to reach for on a given platform and desired binding behavior. Use when writing or reviewing an Assisticant Model or ViewModel class; deciding whether a property, collection, or command needs [Observable], [Computed] (scalar or collection mode), [NotifyPropertyChanged], or [Command]; choosing between ObservableList<T>/ComputedList<T> and a generator-based collection; asking whether a ViewModel needs INotifyPropertyChanged or ICommand for WPF, UWP, Android, iOS, or MAUI specifically; or reviewing a recycled ViewModel's Equals/GetHashCode correctness.
 ---
 
 # Assisticant source generators
 
-**Status:** prototype. Lives in `SourceGenerators/` alongside the main solution (a
-separate `netstandard2.0` analyzer project plus a runnable demo). The generators emit
+**Status:** released on nuget.org as `Assisticant.SourceGenerators`, always at the same
+version as `Assisticant`, from 1.6.0. Lives in `SourceGenerators/` alongside the main
+solution (a separate `netstandard2.0` analyzer project plus a runnable demo). The generators emit
 the attributes. The command types (`GeneratedCommand`, `GeneratedAsyncCommand`,
 `IAsyncCommand`) are in the Assisticant library, in `Assisticant/Commands`, so
 generated commands need a library version that has them.
@@ -204,15 +205,14 @@ comment warns about ("It is imperative that you properly implement
   one `Execute` into a single UI update pass the way the WPF proxy does via
   `UpdateScheduler.Begin()`/`End()`.
 - No `ComputedDictionary<TKey,TValue>` equivalent for collection mode.
-- Not yet packaged as a NuGet analyzer - it's a prototype project referenced
-  by `ProjectReference`/`OutputItemType="Analyzer"`, not something you add via
-  a package.
+- `[Observable]` does not support `{ get; private set; }`.
+- A `Can` condition inherited from a base class is not found, with no warning.
 
 ## Where to look for more
 
 - `SourceGenerators/README.md` - exhaustive design rationale and full
-  generated-code listings for every mode, kept current as the prototype
-  changes.
+  generated-code listings for every mode, kept current as the generators
+  change.
 - `SourceGenerators/Assisticant.SourceGenerators.Demo/` - a runnable demo
   (`dotnet run --project SourceGenerators/Assisticant.SourceGenerators.Demo`)
   exercising every generator together in one compilation, with live
