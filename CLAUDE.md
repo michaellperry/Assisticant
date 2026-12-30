@@ -4,15 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Assisticant is a .NET MVVM/data-binding library that uses automatic dependency tracking instead of `INotifyPropertyChanged`. Models store state in `Observable<T>`; derived values are `Computed<T>`; view models are plain classes (no base class) that get wrapped in a proxy which raises `PropertyChanged` on the UI thread. Distributed as the `Assisticant` NuGet package (version lives in `NuGet/Core/assisticant.nuspec`).
+Assisticant is a .NET MVVM/data-binding library that uses automatic dependency tracking instead of `INotifyPropertyChanged`. Models store state in `Observable<T>`; derived values are `Computed<T>`; view models are plain classes (no base class) that get wrapped in a proxy which raises `PropertyChanged` on the UI thread. On WPF the proxy is `ForView`. On .NET MAUI there is no proxy, and the source generators in `SourceGenerators/` write `INotifyPropertyChanged` instead. Distributed as two NuGet packages, `Assisticant` and `Assisticant.SourceGenerators` (the version of both lives in `NuGet/Core/assisticant.nuspec`).
 
 ## Building and testing
 
-This is a legacy Windows-centric solution (`Assisticant.sln`): old-style `.csproj` files targeting .NET Framework 4.5, a `netstandard1.4` SDK project, and Xamarin.Android/iOS projects. A full build needs Visual Studio/MSBuild on Windows with the Xamarin workloads; it will not fully build with `dotnet build` on macOS/Linux. CI (`.github/workflows`) just triggers an Azure DevOps pipeline ("Build from GitHub"), so the real build definition is not in this repo.
+This is a legacy Windows-centric solution (`Assisticant.sln`): old-style `.csproj` files targeting .NET Framework 4.8, an SDK project targeting `netstandard1.4` and `netstandard2.1`, and Xamarin.Android/iOS projects. A full build needs Visual Studio/MSBuild on Windows with the Xamarin workloads; it will not fully build with `dotnet build` on macOS/Linux. CI is GitHub Actions on Windows: `build.yaml` builds the core and WPF projects and runs their tests, and `release.yml` packs both packages and tests them. Neither builds the Xamarin projects, whose tooling hosted machines no longer have.
 
 - Build: `msbuild Assisticant.sln /p:Configuration=Release` (restore NuGet packages first; test projects use `packages.config`)
-- Tests use MSTest (`[TestClass]`/`[TestMethod]`) with FluentAssertions 4.19. On any OS with the .NET 8+ SDK, run them with `.claude/skills/assisticant-tests/scripts/run-tests.sh [filter]` (e.g. `"FullyQualifiedName~SubscriptionTest"`). It builds a throwaway SDK-style project against `Assisticant.Netstandard` and runs everything except the WPF-only `NotifyDataErrorInfoTests`. Baseline: 75 passed, 4 skipped. On Windows you can also use `vstest.console.exe` against the built test DLL.
+- Tests use MSTest (`[TestClass]`/`[TestMethod]`) with FluentAssertions 4.19. On any OS with the .NET 8+ SDK, run them with `.claude/skills/assisticant-tests/scripts/run-tests.sh [filter]` (e.g. `"FullyQualifiedName~SubscriptionTest"`). It builds a throwaway SDK-style project against `Assisticant.Netstandard` and runs everything except the WPF-only `NotifyDataErrorInfoTests`. Baseline: 96 passed, 4 skipped. On Windows you can also use `vstest.console.exe` against the built test DLL.
 - When writing tests, use the `assisticant-tests` skill (`.claude/skills/assisticant-tests/SKILL.md`). It covers the house style and the shared `UpdateScheduler` harness.
+- The generators have a demo that checks itself: `dotnet run --project SourceGenerators/Assisticant.SourceGenerators.Demo`. CI does not run it, so run it after changing a generator.
 - `Assisticant.Netstandard` can be built alone with `dotnet build Assisticant.Netstandard/Assisticant.Netstandard.csproj`.
 - Packaging: `NuGet/pack.ps1` on Windows. It builds and packs `Assisticant` and `Assisticant.SourceGenerators` with the version in `NuGet/Core/assisticant.nuspec`. The nuspec pulls DLLs from fixed `bin\...\Release` paths, so output paths in the csproj files must not change.
 
@@ -22,9 +23,9 @@ All core source lives in `Assisticant/`, but it is compiled by several projects 
 
 | Project | Assembly | Define | Contents |
 |---|---|---|---|
-| `Assisticant/Assisticant.Framework.csproj` | `Assisticant` (net45) | `NETFRAMEWORK` | Platform-neutral core |
-| `Assisticant/Assisticant.WPF.csproj` | `Assisticant.XAML` (net45) | `WPF` | WPF layer; references Framework |
-| `Assisticant.Netstandard/…csproj` | `Assisticant` (netstandard1.4) | `NETSTANDARD1_4` | Core files **linked** from `../Assisticant/` |
+| `Assisticant/Assisticant.Framework.csproj` | `Assisticant` (net48) | `NETFRAMEWORK` | Platform-neutral core |
+| `Assisticant/Assisticant.WPF.csproj` | `Assisticant.XAML` (net48) | `WPF` | WPF layer; references Framework |
+| `Assisticant.Netstandard/…csproj` | `Assisticant` (netstandard1.4, netstandard2.1) | `NETSTANDARD1_4` | Core files **linked** from `../Assisticant/` |
 | `Android/`, `iOS/` | `Assisticant.Android` / `.iOS` | — | Imperative binding extensions; reference Netstandard |
 | `Assisticant/Assisticant.Universal.csproj` | — | `UNIVERSAL` | UWP/PCL build; **not in the solution** (stale) |
 
@@ -59,12 +60,21 @@ Consequences when editing:
 
 ## Binding on platforms without `ForView` (MAUI, and any platform without an XAML type-descriptor bridge)
 
-`ForView.Wrap`/`ViewModelLocatorBase` are WPF-only (`#if WPF` in `ForView.cs`; the proxy layer needs `ICustomTypeDescriptor`, which doesn't exist outside WPF/UWP). MAUI has no equivalent adapter today, so it is stuck with the same imperative pattern Android/iOS already use — `Assisticant.Binding.BindingManager` — not `{Binding}`/XAML data binding directly on a raw view model. Consequences to design around, all real and all confirmed against source:
+`ForView.Wrap`/`ViewModelLocatorBase` are WPF-only (`#if WPF` in `ForView.cs`; the proxy layer needs `ICustomTypeDescriptor`, which doesn't exist outside WPF/UWP). MAUI binds to the view model itself, so the view model has to raise its own change notifications. **On MAUI, use the source generators** (`SourceGenerators/README.md`, and the `assisticant-source-generators` skill):
 
-- **No `INotifyPropertyChanged`, ever, on a raw VM.** `{Binding}` against an unwrapped view model reads once at bind time and never updates. Every property a MAUI page displays must be pushed through `BindingManager.Bind(() => vm.Property, value => control.Foo = value)`, bound in `OnAppearing` and `Unbind()` + dispose in `OnDisappearing`.
-- **No `INotifyCollectionChanged` on `ObservableList<T>`/`ObservableDictionary`.** Confirmed in `Collections/ObservableList.cs` — it never raises INCC. On WPF this is invisible because `ForView.Wrap` routes list-typed members through `Metas/ListSlot.cs`, which mirrors the raw list into a real `ObservableCollection<object>` and republishes diffs; that proxy doesn't exist on MAUI. Until it does (see the open design issue on adding optional INCC support), MAUI code must snapshot with `list.ToArray()` and reassign `ItemsSource`/`ItemsSource`-equivalent after the mutating VM method returns — not push incrementally on every `Add`/`Clear`, which can observe an empty or partial list mid-mutation.
-- **The UI-thread dispatcher must always be asynchronous** — see the `UpdateScheduler` contract above. This is the single most common source of "the VM says X but the control still shows the old value" bugs on MAUI.
+- `[NotifyPropertyChanged]` on the class makes `{Binding}` update for its `[Observable]` and `[Computed]` properties.
+- A `[Computed]` method that returns a sequence generates an `ObservableCollection<T>`, for `ItemsSource`.
+- `[Command]` generates an `ICommand` whose `CanExecuteChanged` is raised automatically.
+
+Two rules hold with or without the generators:
+
+- **The UI-thread dispatcher must always be asynchronous** — see the `UpdateScheduler` contract above. This is the single most common source of "the VM says X but the control still shows the old value" bugs on MAUI. A MAUI application has to call `UpdateScheduler.Initialize` itself; nothing does it by default.
 - Assisticant's `IValidation`/`INotifyDataErrorInfo` support is WPF-only; don't plan `ValidatesOnNotifyDataErrors` in MAUI XAML.
+
+A view model **without** the generators can still be shown on MAUI, with the imperative pattern that Android and iOS use (`Assisticant.Binding.BindingManager`), but not with `{Binding}`:
+
+- **It has no `INotifyPropertyChanged`.** `{Binding}` reads each property once and never updates. Push every property through `BindingManager.Bind(() => vm.Property, value => control.Foo = value)`, bound in `OnAppearing`, with `Unbind()` + dispose in `OnDisappearing`.
+- **`ObservableList<T>`/`ObservableDictionary` have no `INotifyCollectionChanged`** (see `Collections/ObservableList.cs`). On WPF, `ForView.Wrap` hides this by mirroring lists into an `ObservableCollection<object>` (`Metas/ListSlot.cs`). Elsewhere, snapshot with `list.ToArray()` and reassign `ItemsSource` after the mutating method returns — not on every `Add`/`Clear`, which can observe a partial list mid-mutation.
 
 ## NuGet packages
 

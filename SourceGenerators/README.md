@@ -1,10 +1,39 @@
-# [Observable] / [Computed] / [NotifyPropertyChanged] / [Command] generators (prototype)
+# [Observable] / [Computed] / [NotifyPropertyChanged] / [Command] generators
 
 Four Roslyn incremental source generators that remove the boilerplate around
 Assisticant's dependency-tracking primitives, without ever exposing
 `Observable<T>` or `Computed<T>` in user code - while defaulting toward
 Assisticant's separation of independent and dependent variables, without
 hard-enforcing it.
+
+## Install
+
+```bash
+dotnet add package Assisticant
+dotnet add package Assisticant.SourceGenerators
+```
+
+Install the same version of both, 1.6.0 or later: generated commands use types that
+are in the `Assisticant` package.
+
+The generators need C# 13, which comes with the .NET 9 SDK. A project that targets
+.NET 8 must also set `<LangVersion>13</LangVersion>`.
+
+### Set up .NET MAUI
+
+Tell Assisticant how to reach the UI thread, once, at the start of `CreateMauiApp`:
+
+```csharp
+Assisticant.UpdateScheduler.Initialize(action =>
+    Application.Current!.Dispatcher.DispatchDelayed(TimeSpan.Zero, action));
+```
+
+The delegate must always queue. `MainThread.BeginInvokeOnMainThread` does not: on the
+UI thread it runs the action at once, before the new value is stored, and the view shows
+the old one.
+
+Mark a view model `[NotifyPropertyChanged]` and set it as the page's `BindingContext`.
+On WPF, `ForView` does both jobs, so neither step is needed.
 
 ## The design these generators default toward
 
@@ -90,9 +119,8 @@ which lines up with the constructor doctrine above: initial state is always
 set from outside, via an object initializer or a plain property assignment,
 never baked into the declaration or threaded through a constructor parameter.
 
-`[Observable]` only supports this one style - an earlier prototype also
-supported wrapping a hand-declared `Observable<T>` field, but that was removed
-as unnecessary complexity once the partial-property style covers every case
+`[Observable]` only supports this one style. It does not wrap a hand-declared
+`Observable<T>` field, because the partial-property style covers every case
 without ever naming `Observable<T>`.
 
 ## [Computed] - ViewModel layer
@@ -172,7 +200,7 @@ public ObservableCollection<PersonViewModel> People
 ```
 
 `People`'s identity never changes across recomputes - only its *contents* do,
-via `CollectionSynchronizer<T>` (emitted the same way `GeneratedCommand` is),
+via `CollectionSynchronizer<T>` (an internal class, generated into each project),
 which applies the newly computed sequence with minimal Add/Remove/Move
 mutations instead of a full Clear+rebuild, using a `RecycleBin<T>` to match
 old-vs-new items by identity - exactly the algorithm Assisticant's WPF proxy
@@ -512,7 +540,7 @@ In `RosterViewModel.cs` (`[Computed]` collection mode) and `PersonViewModel.cs`:
   Add` - both old items were discarded and both new ones rebuilt from
   scratch, including Carol, who didn't even change. Recycling silently
   stopped matching *anything* (default reference equality never matches a
-  freshly-constructed prototype), so `carolViewModel` and
+  freshly-constructed view model), so `carolViewModel` and
   `carolViewModelAfter` are no longer the same instance and `IsSelected` is
   lost. No diagnostic catches this; it's the exact footgun `RecycleBin.cs`'s
   doc comment warns about (see the rough edges below).
@@ -539,7 +567,7 @@ Set `<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>` (already on
 in the demo project) and look under `SourceGenerators/Generated/` after a build
 to read exactly what got generated.
 
-## What this does and doesn't prove
+## What the generators do and don't replace
 
 `[Observable]`/`[Computed]` alone only remove the boilerplate around
 declaring the storage for a tracked property; they do **not** remove the
@@ -551,7 +579,7 @@ unmodified, so WPF bindings work against `[Observable]`/`[Computed]` Models
 and ViewModels with no other changes.
 
 `[NotifyPropertyChanged]`, `[Command]`, and `[Computed]` collection mode are
-the three pieces of this prototype that change what's possible on MAUI rather
+the three pieces that change what's possible on MAUI rather
 than just reducing boilerplate: `[NotifyPropertyChanged]` gives a
 `[Computed]`-based ViewModel a real `INotifyPropertyChanged` implementation,
 which MAUI's `{Binding}` requires for live updates and had no path to before
@@ -564,8 +592,12 @@ updates, which `ComputedList<T>` alone cannot provide (see its section above).
 All three are still additive, though - `BindingManager`'s imperative pattern
 keeps working unchanged for ViewModels that don't opt in.
 
-## Known rough edges (prototype, not production-ready)
+## Known limits
 
+- `[Observable]` does not support `{ get; private set; }`. The generated half omits
+  `private`, which is a compile error.
+- A `Can` condition that is inherited from a base class is not found, and there is no
+  warning: the command is always enabled.
 - The incremental-generator pipeline models don't implement Roslyn's
   recommended value-equality for optimal caching; this only costs rebuild
   performance, not correctness.
@@ -573,7 +605,6 @@ keeps working unchanged for ViewModels that don't opt in.
   are passed through untouched but not exercised by a test.
 - `[Computed]`'s "strip a Compute/Get prefix" name derivation is a simple
   convention, not configurable beyond the explicit-name attribute argument.
-- The partial-property style requires C# 13 (ships with recent .NET SDKs).
 - `[Command]` doesn't batch multiple property changes from one `Execute` into a
   single UI update pass the way WPF's proxy does via
   `UpdateScheduler.Begin()`/`End()`.
@@ -583,7 +614,7 @@ keeps working unchanged for ViewModels that don't opt in.
   silently loses all recycling, with no compiler error - verified above. A
   Roslyn analyzer could plausibly catch "this type is only ever constructed
   inside a `[Computed]` collection projection and never overrides `Equals`,"
-  but that's meaningfully more work than this prototype does today; more
+  but that's meaningfully more work than the generators do today; more
   realistically, a follow-up generator that auto-generates the override from
   the ViewModel's one constructor (as suggested above) removes the footgun
   entirely instead of just detecting it.
@@ -596,5 +627,4 @@ keeps working unchanged for ViewModels that don't opt in.
 - Only `List`/`IEnumerable`-shaped collections are covered - no
   `ComputedDictionary<TKey,TValue>` equivalent, and no generator support yet
   for a Model's own collection properties (`ObservableList<T>` is still
-  hand-written in `Roster.cs`, per suggestion #1 from the design discussion
-  that preceded this prototype).
+  hand-written in `Roster.cs`).
