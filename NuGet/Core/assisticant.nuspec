@@ -2,40 +2,52 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
   <metadata>
     <id>Assisticant</id>
-    <version>1.5.8</version>
+    <version>1.6.0-beta.1</version>
     <authors>Michael L Perry</authors>
     <owners>Michael L Perry</owners>
-    <description>Automatically discover view model dependencies and databind without INotifyPropertyChanged. UWP, WPF, iOS, or Android.</description>
+    <description>Automatically discover view model dependencies and databind without writing INotifyPropertyChanged. WPF, .NET MAUI, iOS, or Android.</description>
     <licenseUrl>http://assisticant.net/license</licenseUrl>
     <projectUrl>http://assisticant.net/</projectUrl>
     <iconUrl>http://assisticant.net/images/logosmall.png</iconUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <language>en-US</language>
-    <tags>mvvm viewmodel databinding inotifypropertychanged inpc wpf xamarin ios android netstandard</tags>
+    <tags>mvvm viewmodel databinding inotifypropertychanged inpc wpf maui xamarin ios android netstandard</tags>
+    <repository type="git" url="https://github.com/michaellperry/Assisticant" />
+    <releaseNotes>Supports modern .NET directly. Adds the command types that Assisticant.SourceGenerators uses; install the same version of both. WPF now needs .NET Framework 4.8, or .NET 5 or later.</releaseNotes>
     <frameworkAssemblies>
-      <frameworkAssembly assemblyName="System.Windows" targetFramework="net45"/>
-      <frameworkAssembly assemblyName="System.Windows" targetFramework="portable-net45+sl50+wp80+win80"/>
+      <frameworkAssembly assemblyName="System.Windows" targetFramework="net48"/>
     </frameworkAssemblies>
-
+    <dependencies>
+      <group targetFramework="net48" />
+      <group targetFramework="net5.0-windows7.0" />
+      <group targetFramework="netstandard2.1" />
+      <group targetFramework="MonoAndroid403" />
+      <group targetFramework="Xamarin.iOS10" />
+    </dependencies>
   </metadata>
   <files>
-    <file src="..\..\Assisticant\bin\Framework\Release\Assisticant.dll" target="lib\net45" />
-    <file src="..\..\Assisticant\bin\Framework\Release\Assisticant.xml" target="lib\net45" />
+    <file src="..\..\Assisticant\bin\Framework\Release\Assisticant.dll" target="lib\net48" />
+    <file src="..\..\Assisticant\bin\Framework\Release\Assisticant.xml" target="lib\net48" />
+    <file src="..\..\Assisticant\bin\WPF\Release\Assisticant.XAML.dll" target="lib\net48" />
+    <file src="..\..\Assisticant\bin\WPF\Release\Assisticant.XAML.xml" target="lib\net48" />
 
-    <file src="..\..\Assisticant\bin\WPF\Release\Assisticant.XAML.dll" target="lib\net45" />
-    <file src="..\..\Assisticant\bin\WPF\Release\Assisticant.XAML.xml" target="lib\net45" />
+    <!-- WPF on modern .NET. It has always run the .NET Framework build. Without this folder it
+         would get netstandard2.1, which has no ForView. -->
+    <file src="..\..\Assisticant\bin\Framework\Release\Assisticant.dll" target="lib\net5.0-windows7.0" />
+    <file src="..\..\Assisticant\bin\Framework\Release\Assisticant.xml" target="lib\net5.0-windows7.0" />
+    <file src="..\..\Assisticant\bin\WPF\Release\Assisticant.XAML.dll" target="lib\net5.0-windows7.0" />
+    <file src="..\..\Assisticant\bin\WPF\Release\Assisticant.XAML.xml" target="lib\net5.0-windows7.0" />
 
-    <file src="..\..\Android\bin\Release\Assisticant.Android.dll" target="lib\MonoAndroid403" />
-    <file src="..\..\Android\bin\Release\Assisticant.Android.xml" target="lib\MonoAndroid403" />
+    <file src="..\..\Assisticant\bin\netstandard1.4\Release\netstandard2.1\Assisticant.dll" target="lib\netstandard2.1" />
+    <file src="..\..\Assisticant\bin\netstandard1.4\Release\netstandard2.1\Assisticant.xml" target="lib\netstandard2.1" />
 
-    <file src="..\..\iOS\bin\Release\Assisticant.iOS.dll" target="lib\Xamarin.iOS10" />
-    <file src="..\..\iOS\bin\Release\Assisticant.iOS.xml" target="lib\Xamarin.iOS10" />
-
+    <!-- Xamarin can no longer be built on hosted machines. NuGet\pack.ps1 takes these two
+         libraries from the published 1.5.8 package. If their source changes, that has to end. -->
+    <file src="1.5.8\lib\MonoAndroid403\Assisticant.Android.*" target="lib\MonoAndroid403" />
+    <file src="1.5.8\lib\Xamarin.iOS10\Assisticant.iOS.*" target="lib\Xamarin.iOS10" />
     <file src="..\..\Assisticant\bin\netstandard1.4\Release\netstandard1.4\Assisticant.dll" target="lib\MonoAndroid403" />
     <file src="..\..\Assisticant\bin\netstandard1.4\Release\netstandard1.4\Assisticant.xml" target="lib\MonoAndroid403" />
-
     <file src="..\..\Assisticant\bin\netstandard1.4\Release\netstandard1.4\Assisticant.dll" target="lib\Xamarin.iOS10" />
     <file src="..\..\Assisticant\bin\netstandard1.4\Release\netstandard1.4\Assisticant.xml" target="lib\Xamarin.iOS10" />
-    
   </files>
 </package>

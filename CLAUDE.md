@@ -14,7 +14,7 @@ This is a legacy Windows-centric solution (`Assisticant.sln`): old-style `.cspro
 - Tests use MSTest (`[TestClass]`/`[TestMethod]`) with FluentAssertions 4.19. On any OS with the .NET 8+ SDK, run them with `.claude/skills/assisticant-tests/scripts/run-tests.sh [filter]` (e.g. `"FullyQualifiedName~SubscriptionTest"`). It builds a throwaway SDK-style project against `Assisticant.Netstandard` and runs everything except the WPF-only `NotifyDataErrorInfoTests`. Baseline: 75 passed, 4 skipped. On Windows you can also use `vstest.console.exe` against the built test DLL.
 - When writing tests, use the `assisticant-tests` skill (`.claude/skills/assisticant-tests/SKILL.md`). It covers the house style and the shared `UpdateScheduler` harness.
 - `Assisticant.Netstandard` can be built alone with `dotnet build Assisticant.Netstandard/Assisticant.Netstandard.csproj`.
-- Packaging: `nuget pack NuGet/Core/assisticant.nuspec` after a Release build. The nuspec pulls DLLs from fixed `bin\...\Release` paths, so output paths in the csproj files must not change.
+- Packaging: `NuGet/pack.ps1` on Windows. It builds and packs `Assisticant` and `Assisticant.SourceGenerators` with the version in `NuGet/Core/assisticant.nuspec`. The nuspec pulls DLLs from fixed `bin\...\Release` paths, so output paths in the csproj files must not change.
 
 ## Project layout — one source folder, many projects
 
@@ -68,6 +68,9 @@ Consequences when editing:
 
 ## NuGet packages
 
-- `NuGet/Core`: the main `Assisticant` package (lib assemblies for net45, MonoAndroid, Xamarin.iOS).
+- `NuGet/Core`: the main `Assisticant` package. Modern .NET gets `netstandard2.1`, .NET Framework gets `net48`, and WPF on modern .NET gets the `net48` build in `net5.0-windows7.0`. The Xamarin libraries are copied from the published 1.5.8 package, so don't change `Android/` or `iOS/` source without deciding how to build it.
+- `SourceGenerators`: the `Assisticant.SourceGenerators` package. It is always released with `Assisticant`, at the same version.
+- `NuGet/PackageTest`: applications that install the packed files. They run in CI on every pull request.
+- To release, set the version in `NuGet/Core/assisticant.nuspec`, merge, and run the `Release` workflow on `master` with `dry-run` cleared. nuget.org trusts that workflow, so there is no API key.
 - `NuGet/App`: `Assisticant.App`, which drops starter `Models/` and `ViewModels/` source (`.cs.pp` transforms) into a consuming project.
 - `NuGet/Snippets`: Visual Studio code snippets.

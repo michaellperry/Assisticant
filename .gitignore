@@ -53,3 +53,6 @@ AppPackages/
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Downloaded by NuGet/pack.ps1
+NuGet/Core/1.5.8*

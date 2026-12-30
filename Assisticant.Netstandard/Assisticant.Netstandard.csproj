@@ -1,14 +1,16 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>netstandard1.4</TargetFramework>
+    <!-- netstandard1.4 is for Xamarin. netstandard2.1 is what modern .NET gets: it needs no
+         other packages, and .NET Framework, which has its own build, cannot take it. -->
+    <TargetFrameworks>netstandard1.4;netstandard2.1</TargetFrameworks>
     <RootNamespace>Assisticant</RootNamespace>
     <AssemblyName>Assisticant</AssemblyName>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
     <OutputPath>..\Assisticant\bin\netstandard1.4\Release\</OutputPath>
-    <DocumentationFile>..\Assisticant\bin\netstandard1.4\Release\netstandard1.4\Assisticant.xml</DocumentationFile>
+    <DocumentationFile>..\Assisticant\bin\netstandard1.4\Release\$(TargetFramework)\Assisticant.xml</DocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -81,7 +83,7 @@
     <Folder Include="Collections\Impl\" />
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard1.4'">
     <PackageReference Include="System.ComponentModel" Version="4.3.0" />
     <PackageReference Include="System.Threading.Thread" Version="4.3.0" />
   </ItemGroup>
