@@ -216,8 +216,23 @@ namespace Assisticant.SourceGenerators.Demo
             invite.SetNicknameCommand.Execute(null);
             asyncOk &= guests.People[0].Nickname == null;
 
+            foreach (var (command, cancel) in new[]
+            {
+                (invite.ImportCommand.ExecuteAsync("guests.csv"), invite.CancelImportCommand),
+                (invite.ExportCommand.ExecuteAsync(), invite.CancelExportCommand),
+            })
+            {
+                asyncOk &= !command.IsCompleted && cancel.CanExecute(null);
+                cancel.Execute(null);
+                // No synchronization context here, so the command ends on another thread.
+                try { command.GetAwaiter().GetResult(); asyncOk = false; }
+                catch (OperationCanceledException) { }
+                asyncOk &= !cancel.CanExecute(null);
+            }
+            asyncOk &= guests.People.Count == 1;
+
             Console.WriteLine(asyncOk
-                ? "OK: the command was disabled while it ran, Status followed it, and parameters reached their methods."
+                ? "OK: the command was disabled while it ran, Status followed it, parameters reached their methods, and commands were canceled."
                 : "FAIL: an asynchronous command did not behave as expected.");
 
             ok &= asyncOk;

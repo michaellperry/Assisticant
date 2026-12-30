@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Assisticant.Fields;
 
@@ -30,6 +31,17 @@ namespace Assisticant.SourceGenerators.Demo
         private bool CanInvite() => !IsClosed;
 
         [Command] private async Task Refresh() => await _server();
+
+        // The command supplies the token. This also generates CancelImportCommand.
+        [Command] private async Task Import(string path, CancellationToken cancel)
+        {
+            await Task.Delay(Timeout.Infinite, cancel);
+            _roster.People.Add(new Person { Name = path });
+        }
+
+        // Overloaded, and with a token but no parameter from the view.
+        [Command] private Task Export(CancellationToken cancel) => Task.Delay(Timeout.Infinite, cancel);
+        private Task Export() => Export(CancellationToken.None);
 
         // Void, with a parameter that a view may leave null.
         [Command] private void SetNickname(string? nickname) => _roster.People[0].Nickname = nickname;

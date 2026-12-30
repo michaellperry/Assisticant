@@ -1,6 +1,8 @@
 using System;
 using System.ComponentModel;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Input;
 
 namespace Assisticant.Commands
 {
@@ -9,19 +11,43 @@ namespace Assisticant.Commands
     /// </summary>
     public sealed class GeneratedAsyncCommand : IAsyncCommand
     {
-        private readonly Func<Task> _execute;
+        private readonly Func<CancellationToken, Task> _execute;
         private readonly AsyncExecution _execution;
 
+        /// <summary>
+        /// A command that cannot be canceled.
+        /// </summary>
         public GeneratedAsyncCommand(Func<Task> execute, Func<bool> canExecute)
+            : this(cancel => execute(), canExecute, false)
+        {
+        }
+
+        /// <summary>
+        /// A command that can be canceled through its CancelCommand.
+        /// </summary>
+        public GeneratedAsyncCommand(Func<CancellationToken, Task> execute, Func<bool> canExecute)
+            : this(execute, canExecute, true)
+        {
+        }
+
+        private GeneratedAsyncCommand(Func<CancellationToken, Task> execute, Func<bool> canExecute, bool canCancel)
         {
             _execute = execute;
             _execution = new AsyncExecution(canExecute,
                 () => CanExecuteChanged?.Invoke(this, EventArgs.Empty),
                 () => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsRunning))));
+            if (canCancel)
+                CancelCommand = new GeneratedCommand(_execution.Cancel, () => _execution.CanCancel);
         }
 
         public event EventHandler CanExecuteChanged;
         public event PropertyChangedEventHandler PropertyChanged;
+
+        /// <summary>
+        /// Asks the command to stop. It is enabled from when the command starts until it is
+        /// asked. Null if the command cannot be canceled.
+        /// </summary>
+        public ICommand CancelCommand { get; }
 
         public bool IsRunning
         {
@@ -38,15 +64,9 @@ namespace Assisticant.Commands
             return _execution.Run(_execute);
         }
 
-        /// <summary>
-        /// Start the command for a view, which has no use for a task. An exception goes to the
-        /// UI thread, as it does from any event handler. A second click that arrives before
-        /// the view has disabled itself does nothing.
-        /// </summary>
-        public async void Execute(object parameter)
+        public void Execute(object parameter)
         {
-            if (!IsRunning)
-                await ExecuteAsync();
+            _execution.Start(_execute);
         }
     }
 
@@ -56,19 +76,43 @@ namespace Assisticant.Commands
     /// </summary>
     public sealed class GeneratedAsyncCommand<T> : IAsyncCommand<T>
     {
-        private readonly Func<T, Task> _execute;
+        private readonly Func<T, CancellationToken, Task> _execute;
         private readonly AsyncExecution _execution;
 
+        /// <summary>
+        /// A command that cannot be canceled.
+        /// </summary>
         public GeneratedAsyncCommand(Func<T, Task> execute, Func<bool> canExecute)
+            : this((parameter, cancel) => execute(parameter), canExecute, false)
+        {
+        }
+
+        /// <summary>
+        /// A command that can be canceled through its CancelCommand.
+        /// </summary>
+        public GeneratedAsyncCommand(Func<T, CancellationToken, Task> execute, Func<bool> canExecute)
+            : this(execute, canExecute, true)
+        {
+        }
+
+        private GeneratedAsyncCommand(Func<T, CancellationToken, Task> execute, Func<bool> canExecute, bool canCancel)
         {
             _execute = execute;
             _execution = new AsyncExecution(canExecute,
                 () => CanExecuteChanged?.Invoke(this, EventArgs.Empty),
                 () => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsRunning))));
+            if (canCancel)
+                CancelCommand = new GeneratedCommand(_execution.Cancel, () => _execution.CanCancel);
         }
 
         public event EventHandler CanExecuteChanged;
         public event PropertyChangedEventHandler PropertyChanged;
+
+        /// <summary>
+        /// Asks the command to stop. It is enabled from when the command starts until it is
+        /// asked. Null if the command cannot be canceled.
+        /// </summary>
+        public ICommand CancelCommand { get; }
 
         public bool IsRunning
         {
@@ -82,18 +126,12 @@ namespace Assisticant.Commands
 
         public Task ExecuteAsync(T parameter)
         {
-            return _execution.Run(() => _execute(parameter));
+            return _execution.Run(cancel => _execute(parameter, cancel));
         }
 
-        /// <summary>
-        /// Start the command for a view, which has no use for a task. An exception goes to the
-        /// UI thread, as it does from any event handler. A second click that arrives before
-        /// the view has disabled itself does nothing.
-        /// </summary>
-        public async void Execute(object parameter)
+        public void Execute(object parameter)
         {
-            if (!IsRunning)
-                await ExecuteAsync(CommandParameter.Convert<T>(parameter));
+            _execution.Start(cancel => _execute(CommandParameter.Convert<T>(parameter), cancel));
         }
     }
 }

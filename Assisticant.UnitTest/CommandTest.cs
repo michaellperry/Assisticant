@@ -25,6 +25,7 @@ namespace Assisticant.UnitTest
                 Save = new GeneratedAsyncCommand(() => Work(null), () => Name != "");
                 Add = new GeneratedAsyncCommand<string>(Work, null);
                 Remove = new GeneratedAsyncCommand<int>(index => Work(index.ToString()), null);
+                Upload = new GeneratedAsyncCommand<string>(Send, null);
                 Rename = new GeneratedCommand<string>(name => Name = name, () => Caption != "locked");
                 _isBusy = new Computed<bool>(() => Save.IsRunning);
             }
@@ -36,10 +37,19 @@ namespace Assisticant.UnitTest
             public GeneratedAsyncCommand Save { get; }
             public GeneratedAsyncCommand<string> Add { get; }
             public GeneratedAsyncCommand<int> Remove { get; }
+            public GeneratedAsyncCommand<string> Upload { get; }
             public GeneratedCommand<string> Rename { get; }
 
             public List<string> Started { get; } = new List<string>();
+            public bool StopsWhenAsked { get; set; } = true;
             public TaskCompletionSource<bool> Server { get; set; } = new TaskCompletionSource<bool>();
+
+            private async Task Send(string path, CancellationToken cancel)
+            {
+                Started.Add(path);
+                using (cancel.Register(() => { if (StopsWhenAsked) Server.TrySetCanceled(); }))
+                    await Server.Task;
+            }
 
             private async Task Work(string parameter)
             {
@@ -257,6 +267,117 @@ namespace Assisticant.UnitTest
             }
             catch (ArgumentException) { }
             _album.Name.Should().Be("Hiking");
+        }
+
+        [TestMethod]
+        public async Task CancelIsEnabledUntilTheCommandIsAskedToStop()
+        {
+            _album.StopsWhenAsked = false;
+            var answers = Watch(_album.Upload.CancelCommand);
+            _album.Upload.CancelCommand.CanExecute(null).Should().BeFalse();
+
+            var uploading = _album.Upload.ExecuteAsync("beach.jpg");
+            TestScheduler.Process();
+            answers.Should().Equal(true);
+
+            _album.Upload.CancelCommand.Execute(null);
+            TestScheduler.Process();
+            answers.Should().Equal(true, false);
+            _album.Upload.IsRunning.Should().BeTrue();
+
+            _album.Server.SetResult(true);
+            await uploading;
+            _album.Upload.IsRunning.Should().BeFalse();
+        }
+
+        [TestMethod]
+        public async Task CancelIsDisabledWhenTheCommandFinishes()
+        {
+            var uploading = _album.Upload.ExecuteAsync("beach.jpg");
+            _album.Upload.CancelCommand.CanExecute(null).Should().BeTrue();
+            _album.Server.SetResult(true);
+            await uploading;
+            _album.Upload.CancelCommand.CanExecute(null).Should().BeFalse();
+        }
+
+        [TestMethod]
+        public async Task CallerLearnsThatTheCommandWasCanceled()
+        {
+            var uploading = _album.Upload.ExecuteAsync("beach.jpg");
+            _album.Upload.CancelCommand.Execute(null);
+            try
+            {
+                await uploading;
+                Assert.Fail("The cancellation should have reached the caller.");
+            }
+            catch (OperationCanceledException) { }
+            _album.Upload.IsRunning.Should().BeFalse();
+        }
+
+        [TestMethod]
+        public async Task CanceledCommandCanRunAgain()
+        {
+            _album.Upload.Execute("beach.jpg");
+            _album.Upload.CancelCommand.Execute(null);
+
+            _album.Server = new TaskCompletionSource<bool>();
+            var uploading = _album.Upload.ExecuteAsync("garden.jpg");
+            _album.Upload.IsRunning.Should().BeTrue();
+            _album.Upload.CancelCommand.CanExecute(null).Should().BeTrue();
+            _album.Server.SetResult(true);
+            await uploading;
+            _album.Started.Should().Equal("beach.jpg", "garden.jpg");
+        }
+
+        [TestMethod]
+        public void CanceledClickEndsQuietly()
+        {
+            OnUIThread(process =>
+            {
+                _album.Upload.Execute("beach.jpg");
+                _album.Upload.CancelCommand.Execute(null);
+                process();
+            });
+            _album.Upload.IsRunning.Should().BeFalse();
+        }
+
+        [TestMethod]
+        public void TimeoutIsNotMistakenForACancel()
+        {
+            OnUIThread(process =>
+            {
+                _album.Upload.Execute("beach.jpg");
+                // HttpClient reports a timeout this way.
+                _album.Server.SetException(new TaskCanceledException());
+                try
+                {
+                    process();
+                    Assert.Fail("The timeout should have reached the UI thread.");
+                }
+                catch (OperationCanceledException) { }
+            });
+        }
+
+        [TestMethod]
+        public void CommandWithoutATokenHasNoCancelCommand()
+        {
+            _album.Save.CancelCommand.Should().BeNull();
+            _album.Add.CancelCommand.Should().BeNull();
+        }
+
+        private static void OnUIThread(Action<Action> test)
+        {
+            var original = SynchronizationContext.Current;
+            var context = new Context();
+            SynchronizationContext.SetSynchronizationContext(context);
+            try
+            {
+                test(context.Process);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(original);
+            }
         }
     }
 }

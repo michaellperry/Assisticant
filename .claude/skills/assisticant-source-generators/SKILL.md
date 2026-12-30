@@ -23,7 +23,7 @@ README when you need the generated code itself, not just the choice of attribute
 | `[Computed]` (scalar) | a parameterless method returning a scalar | ViewModel | `Computed<T>` | a read-only tracked property |
 | `[Computed]` (collection mode) | a parameterless method returning `IEnumerable<T>` (not `string`) | ViewModel | `Computed` + `RecycleBin<T>` + `CollectionSynchronizer<T>` | a live `ObservableCollection<T>`, synchronized (not replaced) each recompute |
 | `[NotifyPropertyChanged]` | a class | either | (cross-cutting; owns nothing else does) | an `INotifyPropertyChanged` implementation that `[Observable]`/scalar `[Computed]` call into |
-| `[Command]` | a method returning `void` or `Task`, with at most one parameter | ViewModel | `Computed<bool>` for `CanExecute` | an `ICommand` property, or `IAsyncCommand`/`IAsyncCommand<T>` for a `Task` |
+| `[Command]` | a method returning `void` or `Task`, with at most one parameter, plus a `CancellationToken` if it returns `Task` | ViewModel | `Computed<bool>` for `CanExecute` | an `ICommand` property, or `IAsyncCommand`/`IAsyncCommand<T>` for a `Task` |
 
 All four are independent generators that only agree on shared attribute-name
 strings (see `GeneratorSupport.cs`); a class can combine any subset of them.
@@ -102,6 +102,7 @@ strings (see `GeneratorSupport.cs`); a class can combine any subset of them.
 | A class bindable via MAUI (or any) XAML `{Binding}` with live updates | Add `[NotifyPropertyChanged]` to the class |
 | A `Button.Command`/similar binding target, with automatic enable/disable | `[Command] private void DoThing() => ...;` plus an optional `private bool CanDoThing() => ...;` |
 | A command that waits for something | `[Command] private async Task DoThing() { ... }` - never `async void`. It is disabled while it runs, and `DoThingCommand.IsRunning` is observable |
+| A cancel button for a running command | End the method's parameters with a `CancellationToken`: `[Command] private async Task Upload(string path, CancellationToken cancel)` also generates `CancelUploadCommand` |
 | A command that uses the view's `CommandParameter` | `[Command] private void DoThing(T parameter)`, or the same returning `Task` |
 | A command whose *enabled state* depends on the `CommandParameter` | **Not supported** (`ASSISTICANT305`) - a per-call parameter isn't a value `Computed<T>` can cache and invalidate. Put the command on the item's own ViewModel, or hand-write an `ICommand` |
 | A Model's own collection of children | Still hand-written `ObservableList<T>`/`ObservableDictionary<K,V>` (see `Roster.cs` in the demo) - no generator support for this side yet |
@@ -186,10 +187,11 @@ comment warns about ("It is imperative that you properly implement
 | `ASSISTICANT104` | `[Computed]` | Can't derive a property name (no `Compute`/`Get` prefix, no explicit name given) |
 | `ASSISTICANT201` | `[NotifyPropertyChanged]` | Containing type isn't `partial` |
 | `ASSISTICANT301` | `[Command]` | Containing type isn't `partial` |
-| `ASSISTICANT302` | `[Command]` | Method declares more than one parameter, or one passed by reference |
+| `ASSISTICANT302` | `[Command]` | Method declares more than one parameter (not counting a last `CancellationToken`), or one passed by reference |
 | `ASSISTICANT303` | `[Command]` | Method returns something other than `void` or `Task` |
 | `ASSISTICANT304` | `[Command]` | Warning: method is `async void`; return `Task` |
 | `ASSISTICANT305` | `[Command]` | Warning: the `Can` method declares parameters, so it isn't used |
+| `ASSISTICANT306` | `[Command]` | Method takes a `CancellationToken` but doesn't return `Task` |
 
 ## What's explicitly not implemented (don't claim otherwise)
 
@@ -198,7 +200,7 @@ comment warns about ("It is imperative that you properly implement
 - No auto-generated `Equals`/`GetHashCode` for recycled ViewModel types (see
   the footgun above) - a natural follow-up, since a ViewModel's one
   constructor already names its injected Model, but not built.
-- `[Command]` has no cancellation, and doesn't batch multiple property changes from
+- `[Command]` doesn't batch multiple property changes from
   one `Execute` into a single UI update pass the way the WPF proxy does via
   `UpdateScheduler.Begin()`/`End()`.
 - No `ComputedDictionary<TKey,TValue>` equivalent for collection mode.

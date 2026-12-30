@@ -380,11 +380,32 @@ if it takes a parameter:
 - **Start it on the UI thread**, and don't use `ConfigureAwait(false)` in the method
   before changing an observable.
 
-There is no cancellation. An `async void` method still compiles, with the warning
-`ASSISTICANT304`, because the command can't tell when it finishes.
+An `async void` method still compiles, with the warning `ASSISTICANT304`, because the
+command can't tell when it finishes.
 
 `[Computed]` methods stay synchronous: dependencies are recorded per thread, so
 anything read after an `await` would be missed.
+
+#### Cancellation
+
+```csharp
+[Command] private async Task Upload(string path, CancellationToken cancel) { ... }
+```
+
+A last parameter of type `CancellationToken` comes from the command, not from the view.
+It adds a second command, `CancelUploadCommand`:
+
+- **It is enabled** from when the command starts until it is asked to stop.
+- **`UploadCommand.IsRunning` stays true until the method returns.** Cancellation is a
+  request, and it undoes nothing that the method already did.
+- **A canceled click ends quietly.** `ExecuteAsync` reports the cancellation to its
+  caller. An `OperationCanceledException` that nobody asked for, such as an
+  `HttpClient` timeout, is still raised as an error.
+
+Each run gets its own token. To stop everything when a screen closes, give the view
+model a token of its own and use that in its methods. Don't count on cancellation when
+the application exits: the process may end without warning, so save work that has to
+survive, and resume it.
 
 #### Parameters
 
@@ -439,8 +460,8 @@ project that references another would see two (`CS0436`).
   - `RosterViewModel.cs` - a ViewModel whose `People` is `[Computed]` in
     collection mode: `IEnumerable<PersonViewModel>` projected from the
     injected `Roster`'s `ObservableList<Person>`.
-  - `InviteViewModel.cs` - a ViewModel with asynchronous commands and commands
-    that take a parameter.
+  - `InviteViewModel.cs` - a ViewModel with asynchronous commands, commands that
+    take a parameter, and commands that can be canceled.
   - `Program.cs` - proves `PropertyChanged` fires exactly when something a
     property actually depends on changes - whether that dependency is the
     injected Model (`Greeting`, `IsAdult`) or the ViewModel's own state
@@ -505,6 +526,7 @@ In `RosterViewModel.cs` (`[Computed]` collection mode) and `PersonViewModel.cs`:
   same mistake: `ASSISTICANT001`/`ASSISTICANT101`/`ASSISTICANT201`/`ASSISTICANT301`.
 
 `[Command]`:
+- Give `ClearSelection` a `CancellationToken` → `ASSISTICANT306`.
 - Give `ClearSelection` two parameters → `ASSISTICANT302`.
 - Make `ClearSelection` return an `int` → `ASSISTICANT303`.
 - Make `Invite` `async void` → the warning `ASSISTICANT304`.
@@ -554,7 +576,7 @@ keeps working unchanged for ViewModels that don't opt in.
 - The partial-property style requires C# 13 (ships with recent .NET SDKs).
 - `[Command]` doesn't batch multiple property changes from one `Execute` into a
   single UI update pass the way WPF's proxy does via
-  `UpdateScheduler.Begin()`/`End()`, and has no cancellation.
+  `UpdateScheduler.Begin()`/`End()`.
 - `[Computed]` collection mode has no diagnostic for the single biggest
   footgun in using it: a recycled item type (like `PersonViewModel`) that
   doesn't override `Equals`/`GetHashCode` to delegate to its wrapped Model
