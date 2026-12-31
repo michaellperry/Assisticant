@@ -79,6 +79,7 @@ A view model **without** the generators can still be shown on MAUI, with the imp
 ## NuGet packages
 
 - `NuGet/Core`: the main `Assisticant` package. Modern .NET gets `netstandard2.1`, .NET Framework gets `net48`, and WPF on modern .NET gets the `net48` build in `net5.0-windows7.0`. The Xamarin libraries are copied from the published 1.5.8 package, so don't change `Android/` or `iOS/` source without deciding how to build it.
+- The `netstandard2.1` and .NET Framework builds must stay one assembly to the compiler: same name, version (`Common/CommonProperties.cs`) and key (`Common/Mallardsoft.snk`). A library that targets modern .NET gets `netstandard2.1`, and the Windows application that uses it gets the .NET Framework build from `net5.0-windows7.0`, WPF or not. `WpfWithLibrary` and `WindowsWithLibrary` in `NuGet/PackageTest` fail to compile when they differ.
 - `SourceGenerators`: the `Assisticant.SourceGenerators` package. It is always released with `Assisticant`, at the same version.
 - `NuGet/PackageTest`: applications that install the packed files. They run in CI on every pull request.
 - To release, set the version in `NuGet/Core/assisticant.nuspec`, merge, and run the `Release` workflow on `master` with `dry-run` cleared. nuget.org trusts that workflow, so there is no API key.

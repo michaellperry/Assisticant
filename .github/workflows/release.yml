@@ -43,6 +43,14 @@ jobs:
       - name: Test in WPF on modern .NET
         run: dotnet run --project NuGet/PackageTest/Wpf -f net8.0-windows
 
+      # The library gets one build of Assisticant and the application another. These fail to
+      # compile if the two are not the same assembly.
+      - name: Test in WPF on modern .NET, with view models in a library
+        run: dotnet run --project NuGet/PackageTest/WpfWithLibrary
+
+      - name: Test in a Windows application without WPF, with view models in a library
+        run: dotnet run --project NuGet/PackageTest/WindowsWithLibrary
+
       - uses: actions/upload-artifact@v4
         with:
           name: packages
