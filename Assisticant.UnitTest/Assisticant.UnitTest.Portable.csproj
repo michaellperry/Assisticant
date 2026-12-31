@@ -89,6 +89,7 @@
     <Compile Include="MultithreadedTest.cs" />
     <Compile Include="NotificationTest.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="ReentrantUpdateTest.cs" />
     <Compile Include="SortedCollectionTest.cs" />
     <Compile Include="SourceData.cs" />
     <Compile Include="SubscriptionTest.cs" />

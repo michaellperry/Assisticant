@@ -151,6 +151,11 @@ namespace Assisticant
         }
 		private PrecedentNode _firstPrecedent = null;
 
+		// While updating, the thread that is running the update, and the
+		// computeds on other threads that have read the prior value.
+		private int _updatingThreadId;
+		private List<Computed> _concurrentReaders;
+
 		/// <summary>
         /// Creates a new computed sentry with a given update procedure.
 		/// <seealso cref="UpdateProcedure"/>
@@ -181,7 +186,7 @@ namespace Assisticant
 		public void OnGet()
 		{
 			// Ensure that the attribute is up-to-date.
-			if (MakeUpToDate())
+			if (MakeUpToDate(_currentUpdate.Value))
 			{
 				// Establish dependency between the current update
 				// and this attribute.
@@ -253,7 +258,7 @@ namespace Assisticant
         /// </summary>
         public void Touch()
         {
-            MakeUpToDate();
+            MakeUpToDate(null);
         }
 
 		internal void MakeOutOfDate()
@@ -287,10 +292,11 @@ namespace Assisticant
                 MakeDependentsOutOfDate();
         }
 
-		internal bool MakeUpToDate()
+		private bool MakeUpToDate(Computed reader)
 		{
 			StatusType formerStatus;
 			bool isUpToDate = true;
+			List<Computed> concurrentReaders = null;
 
 			lock ( this )
 			{
@@ -299,7 +305,22 @@ namespace Assisticant
 
 				// Reserve the right to update.
 				if ( _status == StatusType.OUT_OF_DATE )
+				{
 					_status = StatusType.UPDATING;
+					_updatingThreadId = Environment.CurrentManagedThreadId;
+				}
+				else if (reader != null &&
+					(_status == StatusType.UPDATING ||
+					_status == StatusType.UPDATING_AND_OUT_OF_DATE) &&
+					_updatingThreadId != Environment.CurrentManagedThreadId)
+				{
+					// The reader is about to get the prior value. Remember to make
+					// it out-of-date when this update finishes. A reader on the
+					// same thread is part of a cycle, which would never settle.
+					if (_concurrentReaders == null)
+						_concurrentReaders = new List<Computed>();
+					_concurrentReaders.Add(reader);
+				}
 			}
 
 			if (formerStatus == StatusType.UPDATING ||
@@ -330,6 +351,9 @@ namespace Assisticant
 
 					lock (this)
 					{
+						concurrentReaders = _concurrentReaders;
+						_concurrentReaders = null;
+
 						// Look for changes since the update began.
 						if (_status == StatusType.UPDATING)
 						{
@@ -343,6 +367,17 @@ namespace Assisticant
 						else
 							Debug.Assert(false, "Unexpected state in MakeUpToDate");
 					}
+
+					if (concurrentReaders != null)
+					{
+						foreach (Computed concurrentReader in concurrentReaders)
+							concurrentReader.MakeOutOfDate();
+					}
+
+					// This thread is no longer updating any computed, so it is
+					// safe to run the updates that were deferred.
+					if (stack == null)
+						UpdateScheduler.ResumeDeferredUpdates();
 				}
 			}
 
