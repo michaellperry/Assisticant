@@ -6,8 +6,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Assisticant.UnitTest
 {
-    // On an STA thread, a computed that blocks on a contended lock pumps messages.
-    // The dispatcher can then run scheduled updates in the middle of the computed.
+    // A computed that runs a nested message loop (by showing a modal dialog, for
+    // example) lets the dispatcher run scheduled updates in the middle of the
+    // computed. Another thread can also read a computed while it is updating.
     // These tests put that work at an exact point by running it from a hook.
     [TestClass]
     public class ReentrantUpdateTest

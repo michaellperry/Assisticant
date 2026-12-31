@@ -75,8 +75,8 @@ namespace Assisticant
         /// Runs an update, unless a computed is updating on this thread.
         /// </summary>
         /// <remarks>
-        /// A computed that blocks on an STA thread (on a contended lock, for
-        /// example) lets the dispatcher run other work before it finishes. An
+        /// A computed that runs a nested message loop (by showing a modal dialog,
+        /// for example) lets the dispatcher run other work before it finishes. An
         /// update that ran then would read the prior value of that computed, and
         /// what it read would be recorded as a precedent of that computed.
         /// </remarks>
