@@ -8,6 +8,17 @@
     <AssemblyName>Assisticant</AssemblyName>
   </PropertyGroup>
 
+  <!-- A Windows application gets the .NET Framework build of Assisticant, and a library that it
+       uses gets this one. They must be the same assembly to the compiler, or the application
+       cannot use the library's Assisticant types. So this build takes that build's name: its
+       key, and its version from Common/CommonProperties.cs. Xamarin gets netstandard1.4 alone,
+       and its libraries from 1.5.8 were built against that, unsigned, so it stays as it was. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'netstandard2.1'">
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>..\Common\Mallardsoft.snk</AssemblyOriginatorKeyFile>
+    <AssemblyVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../Common/CommonProperties.cs')), 'AssemblyVersion\("(.*?)"\)').Groups[1].Value)</AssemblyVersion>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
     <OutputPath>..\Assisticant\bin\netstandard1.4\Release\</OutputPath>
     <DocumentationFile>..\Assisticant\bin\netstandard1.4\Release\$(TargetFramework)\Assisticant.xml</DocumentationFile>

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A library of models and view models, as an application keeps them apart from its views.
+       It gets the netstandard2.1 build of Assisticant, and the applications that use it may get
+       another. Those must be one assembly to the compiler. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+</Project>
