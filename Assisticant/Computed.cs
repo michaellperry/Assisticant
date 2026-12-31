@@ -20,7 +20,6 @@ namespace Assisticant
 {
 	/// <summary>
     /// A sentry that controls a computed field.
-	/// <seealso cref="UpdateProcedure"/>
 	/// <seealso cref="RecycleBin{T}"/>
 	/// </summary>
 	/// <threadsafety static="true" instance="true"/>
@@ -81,16 +80,16 @@ namespace Assisticant
 	///     Private _someOtherObject As MyDynamicObject
 	///     Private _text As String
 	///     Private _depText As Computed
-
+	///
 	///     Public Sub New(ByVal someOtherObject As MyDynamicObject)
 	///         _someOtherObject = someOtherObject
-	///         _depText = New Computed(New UpdateProcedure(UpdateText))
+	///         _depText = New Computed(AddressOf UpdateText)
 	///     End Sub
-
+	///
 	///     Private Sub UpdateText()
 	///         _text = _someOtherObject.StringProperty
 	///     End Sub
-
+	///
 	///     Public ReadOnly Property Text() As String
 	///         Get
 	///             _depText.OnGet()
@@ -151,9 +150,17 @@ namespace Assisticant
         }
 		private PrecedentNode _firstPrecedent = null;
 
+		// While updating, the thread that is running the update, and the
+		// computeds on other threads that have read the prior value.
+		private int _updatingThreadId;
+		private List<Computed> _concurrentReaders;
+
+		// True if something other than a computed has read the prior value
+		// on another thread. A subscription does this.
+		private bool _hasOtherConcurrentReader;
+
 		/// <summary>
         /// Creates a new computed sentry with a given update procedure.
-		/// <seealso cref="UpdateProcedure"/>
 		/// </summary>
 		/// <param name="update">The procedure that updates the value of the controled field.</param>
 		/// <remarks>
@@ -181,11 +188,18 @@ namespace Assisticant
 		public void OnGet()
 		{
 			// Ensure that the attribute is up-to-date.
-			if (MakeUpToDate())
+			bool wasUpdating;
+			if (MakeUpToDate(true, out wasUpdating))
 			{
 				// Establish dependency between the current update
 				// and this attribute.
 				RecordDependent();
+
+				// If another thread made this attribute out-of-date before the
+				// dependency was established, the current update was not told.
+				Computed reader = _currentUpdate.Value;
+				if (reader != null && !wasUpdating && IsInvalidated())
+					reader.MakeOutOfDate();
 			}
 			else
 			{
@@ -253,7 +267,18 @@ namespace Assisticant
         /// </summary>
         public void Touch()
         {
-            MakeUpToDate();
+            bool wasUpdating;
+            MakeUpToDate(false, out wasUpdating);
+        }
+
+        private bool IsInvalidated()
+        {
+            lock (this)
+            {
+                return
+                    _status != StatusType.UP_TO_DATE &&
+                    _status != StatusType.DISPOSED;
+            }
         }
 
 		internal void MakeOutOfDate()
@@ -287,23 +312,48 @@ namespace Assisticant
                 MakeDependentsOutOfDate();
         }
 
-		internal bool MakeUpToDate()
+		private bool MakeUpToDate(bool isRead, out bool wasUpdating)
 		{
 			StatusType formerStatus;
 			bool isUpToDate = true;
+			List<Computed> concurrentReaders = null;
+			bool hasOtherConcurrentReader = false;
 
 			lock ( this )
 			{
 				// Get the former status.
 				formerStatus = _status;
+				wasUpdating =
+					formerStatus == StatusType.UPDATING ||
+					formerStatus == StatusType.UPDATING_AND_OUT_OF_DATE;
 
 				// Reserve the right to update.
 				if ( _status == StatusType.OUT_OF_DATE )
+				{
 					_status = StatusType.UPDATING;
+					_updatingThreadId = Environment.CurrentManagedThreadId;
+				}
+				else if (isRead && wasUpdating &&
+					_updatingThreadId != Environment.CurrentManagedThreadId)
+				{
+					// The reader is about to get the prior value. Remember to tell
+					// it when this update finishes. A reader on the same thread is
+					// part of a cycle, which would never settle.
+					Computed reader = _currentUpdate.Value;
+					if (reader == null)
+					{
+						_hasOtherConcurrentReader = true;
+					}
+					else
+					{
+						if (_concurrentReaders == null)
+							_concurrentReaders = new List<Computed>();
+						_concurrentReaders.Add(reader);
+					}
+				}
 			}
 
-			if (formerStatus == StatusType.UPDATING ||
-				formerStatus == StatusType.UPDATING_AND_OUT_OF_DATE)
+			if (wasUpdating)
 			{
 				// Report cycles.
 				ReportCycles();
@@ -330,6 +380,11 @@ namespace Assisticant
 
 					lock (this)
 					{
+						concurrentReaders = _concurrentReaders;
+						_concurrentReaders = null;
+						hasOtherConcurrentReader = _hasOtherConcurrentReader;
+						_hasOtherConcurrentReader = false;
+
 						// Look for changes since the update began.
 						if (_status == StatusType.UPDATING)
 						{
@@ -343,6 +398,22 @@ namespace Assisticant
 						else
 							Debug.Assert(false, "Unexpected state in MakeUpToDate");
 					}
+
+					if (concurrentReaders != null)
+					{
+						foreach (Computed concurrentReader in concurrentReaders)
+							concurrentReader.MakeOutOfDate();
+					}
+
+					// Subscribers are not dependents. Schedule them to read again.
+					Action invalidated = Invalidated;
+					if (hasOtherConcurrentReader && invalidated != null)
+						invalidated();
+
+					// This thread is no longer updating any computed, so it is
+					// safe to run the updates that were deferred.
+					if (stack == null)
+						UpdateScheduler.ResumeDeferredUpdates();
 				}
 			}
 

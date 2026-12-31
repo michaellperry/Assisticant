@@ -10,6 +10,11 @@ namespace Assisticant
         private static ThreadLocal<UpdateScheduler> _currentSet = new ThreadLocal<UpdateScheduler>();
         private static List<Action> _futureUpdates = new List<Action>();
 
+        // Updates that the dispatcher tried to run on this thread while a
+        // computed was updating.
+        [ThreadStatic]
+        private static List<Action> _deferredUpdates;
+
         /// <summary>
         /// Sets the delegate used to marshal scheduled updates onto the UI thread.
         /// Only the first call takes effect; later calls are ignored.
@@ -34,7 +39,7 @@ namespace Assisticant
             {
                 _runOnUIThread = runOnUIThread;
                 foreach (var update in _futureUpdates)
-                    _runOnUIThread(update);
+                    Post(update);
             }
         }
 
@@ -56,9 +61,52 @@ namespace Assisticant
             if (currentSet != null)
                 currentSet._updatables.Add(update);
             else if (_runOnUIThread != null)
-                _runOnUIThread(update);
+                Post(update);
             else
                 _futureUpdates.Add(update);
+        }
+
+        private static void Post(Action update)
+        {
+            _runOnUIThread(() => RunOrDefer(update));
+        }
+
+        /// <summary>
+        /// Runs an update, unless a computed is updating on this thread.
+        /// </summary>
+        /// <remarks>
+        /// A computed that runs a nested message loop (by showing a modal dialog,
+        /// for example) lets the dispatcher run other work before it finishes. An
+        /// update that ran then would read the prior value of that computed, and
+        /// what it read would be recorded as a precedent of that computed.
+        /// </remarks>
+        private static void RunOrDefer(Action update)
+        {
+            if (Computed.GetCurrentUpdate() == null)
+            {
+                update();
+            }
+            else
+            {
+                if (_deferredUpdates == null)
+                    _deferredUpdates = new List<Action>();
+                _deferredUpdates.Add(update);
+            }
+        }
+
+        /// <summary>
+        /// Posts the deferred updates again. Called when the outermost computed
+        /// on this thread finishes.
+        /// </summary>
+        internal static void ResumeDeferredUpdates()
+        {
+            List<Action> deferredUpdates = _deferredUpdates;
+            if (deferredUpdates == null)
+                return;
+
+            _deferredUpdates = null;
+            foreach (var update in deferredUpdates)
+                Post(update);
         }
 
         private List<Action> _updatables = new List<Action>();
