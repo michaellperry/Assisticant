@@ -20,7 +20,6 @@ namespace Assisticant
 {
 	/// <summary>
     /// A sentry that controls a computed field.
-	/// <seealso cref="UpdateProcedure"/>
 	/// <seealso cref="RecycleBin{T}"/>
 	/// </summary>
 	/// <threadsafety static="true" instance="true"/>
@@ -81,16 +80,16 @@ namespace Assisticant
 	///     Private _someOtherObject As MyDynamicObject
 	///     Private _text As String
 	///     Private _depText As Computed
-
+	///
 	///     Public Sub New(ByVal someOtherObject As MyDynamicObject)
 	///         _someOtherObject = someOtherObject
-	///         _depText = New Computed(New UpdateProcedure(UpdateText))
+	///         _depText = New Computed(AddressOf UpdateText)
 	///     End Sub
-
+	///
 	///     Private Sub UpdateText()
 	///         _text = _someOtherObject.StringProperty
 	///     End Sub
-
+	///
 	///     Public ReadOnly Property Text() As String
 	///         Get
 	///             _depText.OnGet()
@@ -162,7 +161,6 @@ namespace Assisticant
 
 		/// <summary>
         /// Creates a new computed sentry with a given update procedure.
-		/// <seealso cref="UpdateProcedure"/>
 		/// </summary>
 		/// <param name="update">The procedure that updates the value of the controled field.</param>
 		/// <remarks>
