@@ -146,6 +146,58 @@ namespace Assisticant.UnitTest
         }
 
         [TestMethod]
+        public void DirectSubscriberIsNotifiedWhenComputedWasUpdatingOnAnotherThread()
+        {
+            int seen = 0;
+            _entry.SubscribeToCursor(cursor => seen = cursor);
+            TestScheduler.Process();
+
+            _entry.Field = 2;
+            _entry.WhileComputingCursor = () => OnAnotherThread(TestScheduler.Process);
+            int fetch = _entry.Cursor;
+            TestScheduler.Process();
+
+            seen.Should().Be(2);
+        }
+
+        [TestMethod]
+        public void DirectSubscriberIsNotifiedOnceWhenNothingReadsDuringTheUpdate()
+        {
+            int count = 0;
+            _entry.SubscribeToCursor(cursor => count++);
+            TestScheduler.Process();
+
+            _entry.Field = 2;
+            int fetch = _entry.Cursor;
+            TestScheduler.Process();
+
+            count.Should().Be(2);
+        }
+
+        [TestMethod]
+        public void ReaderIsOutOfDateWhenPrecedentIsInvalidatedBeforeItIsRecorded()
+        {
+            // The other reader is invalidated after the cursor finishes, and before
+            // the displayed cursor is recorded as a dependent of the cursor.
+            var otherReader = new Computed<int>(() => _entry.Cursor);
+            _entry.WhileComputingCursor = () => OnAnotherThread(() => { int read = otherReader.Value; });
+            bool changed = false;
+            otherReader.Invalidated += () =>
+            {
+                if (!changed)
+                {
+                    changed = true;
+                    OnAnotherThread(() => _entry.Field = 2);
+                }
+            };
+
+            int fetch = _entry.DisplayedCursor;
+
+            changed.Should().BeTrue();
+            _entry.DisplayedCursor.Should().Be(2);
+        }
+
+        [TestMethod]
         public void ReaderOnAnotherThreadStaysUpToDateWhenPrecedentWasUpToDate()
         {
             int fetch = _entry.Cursor;
@@ -231,6 +283,11 @@ namespace Assisticant.UnitTest
             public void Subscribe(Action<int> whenChanged)
             {
                 _displayedCursor.Subscribe(whenChanged);
+            }
+
+            public void SubscribeToCursor(Action<int> whenChanged)
+            {
+                _cursor.Subscribe(whenChanged);
             }
 
             private static void RunOnce(ref Action hook)

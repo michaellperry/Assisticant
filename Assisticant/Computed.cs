@@ -156,6 +156,10 @@ namespace Assisticant
 		private int _updatingThreadId;
 		private List<Computed> _concurrentReaders;
 
+		// True if something other than a computed has read the prior value
+		// on another thread. A subscription does this.
+		private bool _hasOtherConcurrentReader;
+
 		/// <summary>
         /// Creates a new computed sentry with a given update procedure.
 		/// <seealso cref="UpdateProcedure"/>
@@ -186,11 +190,18 @@ namespace Assisticant
 		public void OnGet()
 		{
 			// Ensure that the attribute is up-to-date.
-			if (MakeUpToDate(_currentUpdate.Value))
+			bool wasUpdating;
+			if (MakeUpToDate(true, out wasUpdating))
 			{
 				// Establish dependency between the current update
 				// and this attribute.
 				RecordDependent();
+
+				// If another thread made this attribute out-of-date before the
+				// dependency was established, the current update was not told.
+				Computed reader = _currentUpdate.Value;
+				if (reader != null && !wasUpdating && IsInvalidated())
+					reader.MakeOutOfDate();
 			}
 			else
 			{
@@ -258,7 +269,18 @@ namespace Assisticant
         /// </summary>
         public void Touch()
         {
-            MakeUpToDate(null);
+            bool wasUpdating;
+            MakeUpToDate(false, out wasUpdating);
+        }
+
+        private bool IsInvalidated()
+        {
+            lock (this)
+            {
+                return
+                    _status != StatusType.UP_TO_DATE &&
+                    _status != StatusType.DISPOSED;
+            }
         }
 
 		internal void MakeOutOfDate()
@@ -292,16 +314,20 @@ namespace Assisticant
                 MakeDependentsOutOfDate();
         }
 
-		private bool MakeUpToDate(Computed reader)
+		private bool MakeUpToDate(bool isRead, out bool wasUpdating)
 		{
 			StatusType formerStatus;
 			bool isUpToDate = true;
 			List<Computed> concurrentReaders = null;
+			bool hasOtherConcurrentReader = false;
 
 			lock ( this )
 			{
 				// Get the former status.
 				formerStatus = _status;
+				wasUpdating =
+					formerStatus == StatusType.UPDATING ||
+					formerStatus == StatusType.UPDATING_AND_OUT_OF_DATE;
 
 				// Reserve the right to update.
 				if ( _status == StatusType.OUT_OF_DATE )
@@ -309,22 +335,27 @@ namespace Assisticant
 					_status = StatusType.UPDATING;
 					_updatingThreadId = Environment.CurrentManagedThreadId;
 				}
-				else if (reader != null &&
-					(_status == StatusType.UPDATING ||
-					_status == StatusType.UPDATING_AND_OUT_OF_DATE) &&
+				else if (isRead && wasUpdating &&
 					_updatingThreadId != Environment.CurrentManagedThreadId)
 				{
-					// The reader is about to get the prior value. Remember to make
-					// it out-of-date when this update finishes. A reader on the
-					// same thread is part of a cycle, which would never settle.
-					if (_concurrentReaders == null)
-						_concurrentReaders = new List<Computed>();
-					_concurrentReaders.Add(reader);
+					// The reader is about to get the prior value. Remember to tell
+					// it when this update finishes. A reader on the same thread is
+					// part of a cycle, which would never settle.
+					Computed reader = _currentUpdate.Value;
+					if (reader == null)
+					{
+						_hasOtherConcurrentReader = true;
+					}
+					else
+					{
+						if (_concurrentReaders == null)
+							_concurrentReaders = new List<Computed>();
+						_concurrentReaders.Add(reader);
+					}
 				}
 			}
 
-			if (formerStatus == StatusType.UPDATING ||
-				formerStatus == StatusType.UPDATING_AND_OUT_OF_DATE)
+			if (wasUpdating)
 			{
 				// Report cycles.
 				ReportCycles();
@@ -353,6 +384,8 @@ namespace Assisticant
 					{
 						concurrentReaders = _concurrentReaders;
 						_concurrentReaders = null;
+						hasOtherConcurrentReader = _hasOtherConcurrentReader;
+						_hasOtherConcurrentReader = false;
 
 						// Look for changes since the update began.
 						if (_status == StatusType.UPDATING)
@@ -373,6 +406,11 @@ namespace Assisticant
 						foreach (Computed concurrentReader in concurrentReaders)
 							concurrentReader.MakeOutOfDate();
 					}
+
+					// Subscribers are not dependents. Schedule them to read again.
+					Action invalidated = Invalidated;
+					if (hasOtherConcurrentReader && invalidated != null)
+						invalidated();
 
 					// This thread is no longer updating any computed, so it is
 					// safe to run the updates that were deferred.
