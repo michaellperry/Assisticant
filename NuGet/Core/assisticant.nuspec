@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
   <metadata>
     <id>Assisticant</id>
-    <version>1.6.0</version>
+    <version>1.6.1</version>
     <authors>Michael L Perry</authors>
     <owners>Michael L Perry</owners>
     <description>Automatically discover view model dependencies and databind without writing INotifyPropertyChanged. WPF, .NET MAUI, iOS, or Android.</description>
@@ -13,7 +13,7 @@
     <language>en-US</language>
     <tags>mvvm viewmodel databinding inotifypropertychanged inpc wpf maui xamarin ios android netstandard</tags>
     <repository type="git" url="https://github.com/michaellperry/Assisticant" />
-    <releaseNotes>Supports modern .NET directly. Adds the command types that Assisticant.SourceGenerators uses; install the same version of both. WPF now needs .NET Framework 4.8, or .NET 5 or later.</releaseNotes>
+    <releaseNotes>Fixes view-model properties that could keep a stale value when a computed was read while it was still updating, on another thread or in a nested message loop. Restores the IntelliSense documentation of the Computed class. Install the same version of Assisticant.SourceGenerators.</releaseNotes>
     <frameworkAssemblies>
       <frameworkAssembly assemblyName="System.Windows" targetFramework="net48"/>
     </frameworkAssemblies>
